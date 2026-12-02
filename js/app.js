@@ -118,6 +118,7 @@
   };
   const idx = { dompet: new Map(), kategori: new Map(), user: new Map(), tab: new Map(), saldo: new Map() };
   const charts = {};
+  const FOTO = {}, FOTOV = {};      // foto profil (data URL) + versinya, per ID pengguna — hanya di memori
   const countMem = {};
   const strukCache = new Map();     // struk yang sudah diunduh (memori sesi)
   const localStruk = new Map();     // struk baru yang belum tersinkron
@@ -145,7 +146,7 @@
   const isFlow = t => !SYS_SET.has(t.kategoriId);
   const saldoOf = d => idx.saldo.get(d.id) || 0;
   const activeDompet = () => S.dompet.filter(d => d.status !== 'Arsip');
-  const firstName = () => String(S.me ? S.me.nama : '').split(' ')[0];
+  const firstName = () => String(S.me ? S.me.nama : '').trim().replace(/\s+/g, ' ');   // nama tampilan lengkap (boleh 2 kata atau lebih)
   const jenisIcon = j => ({ 'Cash': 'bi-cash-coin', 'Rekening Bank': 'bi-bank', 'E-Wallet': 'bi-phone' }[j] || 'bi-wallet2');
 
   function range(key, c) {
@@ -378,7 +379,9 @@
     : '<span class="pill badge-bersama"><i class="bi bi-people-fill"></i>Bersama</span>';
   const tile = (icon, color, cls) => '<span class="tile ' + (cls || '') + '" style="background:' + tint(color, isDarkMode() ? 0.22 : 0.14) + ';color:' + ink(color) + '"><i class="bi ' + esc(icon) + '"></i></span>';
   const katTile = (k, cls) => tile(k.ikon, k.warna, cls);
-  const avatar = (u, cls) => '<span class="avatar ' + (cls || '') + '" style="background:' + esc(u.warna || '#12B886') + '" title="' + esc(u.nama) + '">' + esc(initials(u.nama)) + '</span>';
+  const fotoOf = u => (u && u.id && FOTO[u.id]) || '';
+  const avatarInner = u => fotoOf(u) ? '<img src="' + esc(fotoOf(u)) + '" alt="">' : esc(initials(u.nama));
+  const avatar = (u, cls) => '<span class="avatar ' + (fotoOf(u) ? 'avatar-foto ' : '') + (cls || '') + '" style="background:' + esc(u.warna || '#12B886') + '" title="' + esc(u.nama) + '">' + avatarInner(u) + '</span>';
   const empty = (title, sub, action) => '<div class="empty"><svg class="koin koin-sm koin-bob" aria-hidden="true"><use href="#koin"/></svg><h3>' + title + '</h3><p>' + sub + '</p>' + (action || '') + '</div>';
   const pageHead = o => '<div class="page-head"><div class="ph-left"><span class="ph-icon"><i class="bi ' + o.icon + '"></i></span><div class="min-w-0"><div class="ph-title-row"><h1 class="ph-title">' + o.title + '</h1>' + (o.chip || '') + '</div>' + (o.sub ? '<p class="ph-sub">' + o.sub + '</p>' : '') + '</div></div><div class="ph-actions">' + (o.actions || '') + '</div></div>';
   const kpi = o => '<div class="' + (o.col || 'col-6 col-xl-3') + '"><div class="card-x kpi h-100" style="--kc:' + o.color + ';--kbg:' + tint(o.color, 0.14) + '"><div class="kpi-head"><span class="small-label">' + o.label + '</span><span class="kpi-icon"><i class="bi ' + o.icon + '"></i></span></div><div class="kpi-value ' + (o.cls || '') + '"' + (o.count !== undefined ? ' data-count="' + o.count + '" data-fmt="' + (o.fmt || 'rp') + '" data-key="' + o.key + '"' + (o.sign ? ' data-sign="1"' : '') : '') + '>' + o.value + '</div><div class="kpi-foot">' + (o.foot || '') + '</div></div></div>';
@@ -539,7 +542,7 @@
   function updateGlobal() {
     if (!S.me) return;
     const u = S.me;
-    $('#tbAvatar').textContent = initials(u.nama); $('#tbAvatar').style.background = u.warna;
+    $('#tbAvatar').innerHTML = avatarInner(u); $('#tbAvatar').classList.toggle('avatar-foto', !!fotoOf(u)); $('#tbAvatar').style.background = u.warna;
     $('#tbName').textContent = u.nama; $('#tbRole').textContent = u.peran === ADMIN ? 'Super Admin' : 'Pengguna';
     $('#ddName').textContent = u.nama; $('#ddEmail').textContent = u.email;
     const nToday = S.transaksi.filter(x => x.tanggal.slice(0, 10) === today()).length;
@@ -1026,7 +1029,7 @@
     const month = all.filter(b => b.jatuhTempo >= mStart && b.jatuhTempo <= mEnd);
     const mTot = month.reduce((a, b) => a + b.nominal, 0), mPaid = month.filter(b => b.lunas === 'Lunas').reduce((a, b) => a + b.nominal, 0);
     const pp = pct(mPaid, mTot);
-    const hari = String((S.settings && S.settings.hariPengingat) || '3,1').split(',').map(x => 'H-' + x.trim()).join(' &amp; ');
+    const hari = String((S.me && S.me.hariPengingat) || (S.settings && S.settings.hariPengingat) || '3,1').split(/[,\s;]+/).filter(Boolean).map(x => 'H-' + x.trim()).join(' &amp; ');
     const row = b => {
       const isPaid = b.lunas === 'Lunas', d = daysBetween(t0, b.jatuhTempo), u = urgency(d);
       return '<div class="card-x bill mb-3 ' + (isPaid ? 'paid' : '') + '">' + tile(b.ikon || 'bi-receipt', isPaid ? '#38BDF8' : u.color, 'tile-lg') +
@@ -1153,12 +1156,18 @@
   // ════════════════════════════════════════════════════════════════════════
   RENDER.pengaturan = function (el) {
     const me = S.me, st = S.settings || {}, custom = st.kustomisasi === 'Ya';
-    const hari = String(st.hariPengingat || '3,1').split(',').map(x => 'H-' + x.trim()).join(' & ');
+    const hari = String(me.hariPengingat || st.hariPengingat || '3,1').split(/[,\s;]+/).filter(Boolean).map(x => 'H-' + x.trim()).join(' & ');
+    const FL = { dompet: 'Dompet', transaksi: 'Transaksi', tabungan: 'Tabungan', tagihan: 'Tagihan' };
+    const bg = me.berbagi || [];
+    const berbagiTxt = bg.length
+      ? bg.map(g => '<b>' + esc(g.nama) + '</b> · dengan ' + esc(g.dengan.join(', ')) + ' (' + g.fitur.map(f => FL[f] || f).join(', ') + ')').join('<br>')
+      : 'Belum ada. Semua datamu privat — Super Admin yang mengatur akun mana yang berbagi.';
     el.innerHTML = pageHead({ icon: 'bi-gear', title: 'Pengaturan', sub: 'Atur profil, keamanan PIN, privasi, pengingat, dan tampilan aplikasi.' }) +
       '<div class="row g-3">' +
       '<div class="col-lg-6"><div class="card-x h-100"><h3 class="card-title mb-3">' + tile('bi-person', '#12B886') + 'Profil</h3>' +
-      '<div class="d-flex align-items-center gap-3 mb-3"><span class="avatar" id="stAvatar" style="width:64px;height:64px;font-size:22px;background:' + esc(me.warna) + '">' + esc(initials(me.nama)) + '</span><div><b>' + esc(me.email) + '</b><div class="text-2 small">' + esc(me.peran) + '</div></div></div>' +
-      '<label class="form-label" for="stNama">Nama tampilan</label><input class="form-control mb-3" id="stNama" maxlength="40" value="' + esc(me.nama) + '">' +
+      '<div class="d-flex align-items-center gap-3 mb-3"><span class="avatar ' + (fotoOf(me) ? 'avatar-foto' : '') + '" id="stAvatar" style="width:64px;height:64px;font-size:22px;background:' + esc(me.warna) + '">' + avatarInner(me) + '</span><div class="min-w-0"><b class="d-block text-break">' + esc(me.email) + '</b><div class="text-2 small">' + esc(me.peran) + '</div>' +
+      '<div class="d-flex flex-wrap gap-2 mt-2"><input type="file" id="stFotoFile" accept="image/png,image/jpeg,image/webp" hidden><button type="button" class="btn-x btn-soft-x btn-sm-x" id="stFotoUp"><i class="bi bi-camera"></i>' + (fotoOf(me) ? 'Ganti Foto' : 'Unggah Foto') + '</button>' + (fotoOf(me) ? '<button type="button" class="btn-x btn-danger-x btn-sm-x" id="stFotoDel"><i class="bi bi-trash3"></i>Hapus</button>' : '') + '</div></div></div>' +
+      '<label class="form-label" for="stNama">Nama tampilan</label><input class="form-control" id="stNama" maxlength="60" autocomplete="name" placeholder="mis. Budi Santoso" value="' + esc(me.nama) + '"><div class="form-hint mb-3">Boleh dua kata atau lebih (maks. 60 karakter).</div>' +
       '<label class="form-label">Warna avatar</label><div class="swatches mb-3" id="stWarna"></div>' +
       '<label class="form-label" for="stAnggaran">Anggaran pengeluaran bulanan</label><input class="form-control" id="stAnggaran" inputmode="numeric" value="' + (me.anggaran ? fmtNum(me.anggaran) : '') + '" placeholder="mis. 5.000.000"><div class="form-hint mb-3">Dipakai untuk garis batas di diagram dan peringatan saat mendekati batas. Kosongkan untuk menonaktifkan.</div>' +
       '<button type="button" class="btn-x btn-primary-x" id="stSaveProfil"><i class="bi bi-check2-circle"></i>Simpan Profil</button></div></div>' +
@@ -1169,8 +1178,10 @@
       '<div class="form-hint">Minimal 6 digit. PIN disimpan sebagai hash — Super Admin pun tidak bisa melihatnya.</div>' +
       '<div class="d-flex flex-wrap gap-2 mt-3"><button type="button" class="btn-x btn-accent-x" id="stPin"><i class="bi bi-key"></i>Ganti PIN</button><button type="button" class="btn-x btn-soft-x" id="stLogoutAll"><i class="bi bi-phone-flip"></i>Keluarkan perangkat lain</button></div></div></div>' +
       '<div class="col-lg-6"><div class="card-x h-100"><h3 class="card-title mb-2">' + tile('bi-bell', '#FFB020') + 'Privasi &amp; Pengingat</h3>' +
-      '<div class="set-row"><div><b>Visibilitas default data baru</b><small>Bisa diubah per transaksi saat mencatat</small></div><div class="seg seg-priv" id="stPriv"><button type="button" data-v="Bersama"><i class="bi bi-people-fill"></i>Bersama</button><button type="button" data-v="Privat"><i class="bi bi-lock-fill"></i>Privat</button></div></div>' +
-      '<div class="set-row"><div><b>Email pengingat tagihan</b><small>Dikirim ' + esc(hari) + ' sebelum jatuh tempo (diatur Super Admin)</small></div><div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" id="stEmail" ' + (me.emailPengingat !== 'Tidak' ? 'checked' : '') + ' aria-label="Email pengingat"></div></div>' +
+      '<div class="set-row"><div><b>Berbagi data</b><small>' + berbagiTxt + '</small></div></div>' +
+      '<div class="set-row"><div><b>Visibilitas default data baru</b><small>Bisa diubah per transaksi. "Bersama" hanya terlihat akun yang berbagi denganmu.</small></div><div class="seg seg-priv" id="stPriv"><button type="button" data-v="Bersama"><i class="bi bi-people-fill"></i>Bersama</button><button type="button" data-v="Privat"><i class="bi bi-lock-fill"></i>Privat</button></div></div>' +
+      '<div class="set-row"><div><b>Email pengingat tagihan</b><small>Dikirim ' + esc(hari) + ' sebelum jatuh tempo (sesuai hari pengingatmu)</small></div><div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" id="stEmail" ' + (me.emailPengingat !== 'Tidak' ? 'checked' : '') + ' aria-label="Email pengingat"></div></div>' +
+      '<div class="set-row"><div><b>Hari pengingat saya</b><small>Angka hari sebelum jatuh tempo, pisahkan koma (mis. 7,3,1). Kosongkan untuk ikut bawaan (' + esc(st.hariPengingat || '3,1') + ').</small></div><div class="d-flex gap-2 align-items-center"><input class="form-control" id="stHari" style="max-width:110px" inputmode="numeric" maxlength="20" placeholder="3,1" aria-label="Hari pengingat saya" value="' + esc(me.hariPengingat || '') + '"><button type="button" class="btn-x btn-soft-x btn-sm-x" id="stHariSave"><i class="bi bi-check2"></i>Simpan</button></div></div>' +
       '<div class="set-row"><div><b>Pengingat di aplikasi</b><small>Lonceng notifikasi & badge menu Tagihan</small></div><span class="pill pill-ok">Selalu aktif</span></div></div></div>' +
       '<div class="col-lg-6"><div class="card-x h-100"><h3 class="card-title mb-2">' + tile('bi-palette', '#FF6B9D') + 'Tampilan</h3>' +
       '<div class="set-row"><div><b>Mode gelap</b><small>Disimpan di perangkat ini</small></div><div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" id="stDark" ' + (pref.dark ? 'checked' : '') + ' aria-label="Mode gelap"></div></div>' +
@@ -1191,6 +1202,14 @@
     segSet($('#stPriv', el), me.privasiDefault);
     segBind($('#stPriv', el), v => saveProfil({ privasiDefault: v }, 'Visibilitas default: ' + v));
     $('#stEmail', el).addEventListener('change', e => saveProfil({ emailPengingat: e.target.checked ? 'Ya' : 'Tidak' }, e.target.checked ? 'Email pengingat diaktifkan' : 'Email pengingat dimatikan'));
+    $('#stHariSave', el).addEventListener('click', () => {
+      const hv = $('#stHari', el).value.trim();
+      if (hv && !/^\d{1,2}([,\s;]+\d{1,2}){0,4}$/.test(hv)) return toast('Format hari: angka dipisah koma, maksimal 5 angka. Contoh: 7,3,1', 'warning');
+      saveProfil({ hariPengingat: hv }, hv ? 'Hari pengingat disimpan' : 'Hari pengingat ikut bawaan');
+    });
+    $('#stFotoUp', el).addEventListener('click', () => $('#stFotoFile', el).click());
+    $('#stFotoFile', el).addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; uploadFoto(f, $('#stFotoUp', el)); });
+    const fDel = $('#stFotoDel', el); if (fDel) fDel.addEventListener('click', hapusFoto);
     $('#stDark', el).addEventListener('change', e => setDark(e.target.checked));
     $('#stMotion', el).addEventListener('change', e => setMotion(e.target.checked));
     $('#stHide', el).addEventListener('change', e => setHide(e.target.checked));
@@ -1255,7 +1274,7 @@
     if (!isAdmin()) { el.innerHTML = ''; return; }
     if (first || !$('#adBody', el)) {
       el.innerHTML = pageHead({ icon: 'bi-shield-lock', title: 'Admin Panel', chip: '<span class="pill pill-grape"><i class="bi bi-stars"></i>Super Admin</span>', sub: 'Kelola akun, akses data privat (wajib PIN pemilik), log akses, logo & warna global.' }) +
-        '<div class="seg mb-3" id="adTabs"><button type="button" data-v="pengguna"><i class="bi bi-people"></i>Pengguna</button><button type="button" data-v="privat"><i class="bi bi-lock"></i>Akses Privat</button><button type="button" data-v="log"><i class="bi bi-journal-text"></i>Log Akses</button><button type="button" data-v="tampilan"><i class="bi bi-palette"></i>Tampilan Global</button><button type="button" data-v="sistem"><i class="bi bi-cpu"></i>Sistem</button></div><div id="adBody"></div>';
+        '<div class="seg mb-3" id="adTabs"><button type="button" data-v="pengguna"><i class="bi bi-people"></i>Pengguna</button><button type="button" data-v="berbagi"><i class="bi bi-diagram-3"></i>Berbagi</button><button type="button" data-v="privat"><i class="bi bi-lock"></i>Akses Privat</button><button type="button" data-v="log"><i class="bi bi-journal-text"></i>Log Akses</button><button type="button" data-v="tampilan"><i class="bi bi-palette"></i>Tampilan Global</button><button type="button" data-v="sistem"><i class="bi bi-cpu"></i>Sistem</button></div><div id="adBody"></div>';
       segBind($('#adTabs', el), v => { if (adminPreview && v !== 'tampilan') { adminPreview = null; applyTheme(); } S.f.adminTab = v; renderAdminTab(); });
     }
     segSet($('#adTabs', el), S.f.adminTab);
@@ -1278,6 +1297,8 @@
         (A.logs.length ? '<div class="tbl-wrap"><table class="tbl" style="min-width:720px"><thead><tr><th>Waktu</th><th>Super Admin</th><th>Pemilik Data</th><th>Alasan</th><th>Status</th></tr></thead><tbody>' +
           A.logs.map(l => '<tr style="cursor:default"><td class="small text-nowrap">' + esc(l.waktu) + '</td><td class="small">' + esc(l.admin) + '</td><td class="small">' + esc(l.pemilikData) + '</td><td class="small">' + esc(l.alasan) + '</td><td><span class="pill ' + (l.status === 'Berhasil' ? 'pill-ok' : 'pill-danger') + '">' + esc(l.status) + '</span></td></tr>').join('') + '</tbody></table></div>'
           : empty('Belum ada akses privat', 'Log akan terisi saat Super Admin membuka data privat dengan PIN pemilik.')) + '</div>';
+    } else if (tab === 'berbagi') {
+      renderBerbagi(body);
     } else if (tab === 'privat') {
       const others = A.users.filter(u => u.id !== S.me.id && u.aktif === 'Ya' && u.pinSet);
       body.innerHTML = '<div class="row g-3"><div class="col-lg-7"><div class="card-x"><h3 class="card-title mb-2">' + tile('bi-lock', '#7C5CFC') + 'Buka Data Privat Pengguna</h3>' +
@@ -1287,7 +1308,7 @@
           '<label class="form-label" for="apPin">PIN pemilik data</label><div class="pin mb-3" data-pin><input type="password" class="pin-input" id="apPin" inputmode="numeric" pattern="[0-9]*" maxlength="12" autocomplete="off" aria-label="PIN pemilik data"><div class="pin-dots"></div><button type="button" class="btn-icon pin-eye" aria-label="Tampilkan PIN"><i class="bi bi-eye"></i></button></div>' +
           '<button type="button" class="btn-x btn-accent-x" id="apGo"><i class="bi bi-unlock"></i>Buka Data Privat</button>'
           : empty('Tidak ada pengguna lain', 'Buat akun anggota terlebih dahulu (dan pastikan PIN-nya sudah diatur).')) + '</div></div>' +
-        '<div class="col-lg-5"><div class="card-x h-100"><h3 class="card-title mb-3">Aturan Privasi</h3><ul class="d-grid gap-2 ps-3 m-0 text-2"><li>Data <b>Bersama</b> terlihat semua anggota.</li><li>Data <b>Privat</b> hanya terlihat pemiliknya.</li><li>Super Admin tidak bisa melihat data privat tanpa PIN pemilik.</li><li>Akses berlaku 30 menit, hanya-baca, dan tercatat di Log Akses.</li><li>Mengubah/menghapus data tetap hanya oleh pemiliknya.</li></ul></div></div></div>';
+        '<div class="col-lg-5"><div class="card-x h-100"><h3 class="card-title mb-3">Aturan Privasi</h3><ul class="d-grid gap-2 ps-3 m-0 text-2"><li>Semua akun <b>privat</b> secara bawaan. Data <b>Bersama</b> hanya terlihat anggota satu grup di tab Berbagi.</li><li>Data <b>Privat</b> hanya terlihat pemiliknya.</li><li>Super Admin tidak bisa melihat data privat tanpa PIN pemilik.</li><li>Akses berlaku 30 menit, hanya-baca, dan tercatat di Log Akses.</li><li>Mengubah/menghapus data tetap hanya oleh pemiliknya.</li></ul></div></div></div>';
       initPins(body);
       const go = $('#apGo', body);
       if (go) go.addEventListener('click', () => aksesPrivat(go));
@@ -1298,7 +1319,7 @@
         '<div class="card-x"><h3 class="card-title mb-3">' + tile('bi-palette', '#FF6B9D') + 'Warna Global</h3><div class="row g-2 mb-3" id="adPal"></div>' +
         '<div class="d-flex flex-wrap gap-3 align-items-center mb-3"><label class="d-flex align-items-center gap-2 small fw-bold">Warna utama <input type="color" id="adUtama" class="form-control form-control-color p-1" style="width:46px;height:38px" value="' + esc(sel.utama) + '"></label><label class="d-flex align-items-center gap-2 small fw-bold">Warna aksen <input type="color" id="adAksen" class="form-control form-control-color p-1" style="width:46px;height:38px" value="' + esc(sel.aksen) + '"></label><span class="pill pill-info"><i class="bi bi-eye"></i>Pratinjau langsung di seluruh halaman</span></div>' +
         '<div class="set-row"><div><b>Izinkan anggota memilih tema pribadi</b><small>Jika mati, semua anggota memakai tema global ini</small></div><div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" id="adCustom" ' + (st.kustomisasi === 'Ya' ? 'checked' : '') + ' aria-label="Kustomisasi anggota"></div></div>' +
-        '<div class="set-row"><div><b>Hari pengingat email</b><small>Pisahkan dengan koma, mis. 3,1 (H-3 dan H-1)</small></div><input class="form-control" id="adHari" style="max-width:110px" value="' + esc(st.hariPengingat || '3,1') + '"></div>' +
+        '<div class="set-row"><div><b>Hari pengingat bawaan</b><small>Dipakai pengguna yang belum mengatur sendiri. Contoh: 3,1 (H-3 dan H-1)</small></div><input class="form-control" id="adHari" style="max-width:110px" value="' + esc(st.hariPengingat || '3,1') + '"></div>' +
         '<div class="d-flex flex-wrap gap-2 mt-3"><button type="button" class="btn-x btn-primary-x" id="adSave"><i class="bi bi-check2-circle"></i>Simpan Tampilan</button><button type="button" class="btn-x btn-soft-x" id="adCancel">Batalkan Pratinjau</button></div></div></div>' +
         '<div class="col-lg-5"><div class="card-x"><h3 class="card-title mb-3">Pratinjau</h3><div class="theme-preview"><div class="tp-hero" style="background:linear-gradient(125deg,var(--c-primary-strong),var(--c-primary) 45%,var(--c-accent) 125%)"><small class="opacity-75 fw-bold">Total Saldo</small><div class="font-head fw-bold fs-3">Rp 48.750.000</div></div><div class="p-3 d-grid gap-2"><button type="button" class="btn-x btn-primary-x">Tombol Utama</button><button type="button" class="btn-x btn-accent-x">Tombol Aksen</button><div class="d-flex gap-2"><span class="pill badge-bersama">Bersama</span><span class="pill badge-privat">Privat</span><span class="pill pill-warn">H-3</span></div>' + prog(0.64) + '</div></div></div></div></div>';
       const paint = cur => { $('#adPal', body).innerHTML = PALETTES.map((p, i) => '<div class="col-6 col-md-4"><button type="button" class="palette-btn ' + (p.utama === cur.utama && p.aksen === cur.aksen ? 'active' : '') + '" data-i="' + i + '"><span class="pb-dots"><span style="background:' + p.utama + '"></span><span style="background:' + p.aksen + '"></span></span>' + p.nama + '</button></div>').join(''); };
@@ -1333,6 +1354,54 @@
       $('#sysCache', body).addEventListener('click', e => withBtn(e.currentTarget, async () => { try { await api('adminBersihkanCache', S.token); toast('Cache server dibersihkan.', 'success'); } catch (err) { toast(err.message, 'danger'); } }));
       $('#sysMail', body).addEventListener('click', e => withBtn(e.currentTarget, async () => {
         try { const r = await api('adminKirimPengingat', S.token); $('#sysMailRes', body).textContent = r.terkirim + ' email terkirim ke ' + r.penerima + ' penerima (' + r.tagihan + ' tagihan, hari: H-' + (r.hari || []).join(', H-') + ').'; toast('Pengingat diproses.', 'success'); } catch (err) { toast(err.message, 'danger'); }
+      }));
+    }
+  }
+  // ── Admin: berbagi data antar akun (grup) ──────────────────────────────
+  let grupEdit = null;
+  const FITUR_LABEL = { dompet: ['Dompet', 'bi-wallet2'], transaksi: ['Transaksi & Mutasi', 'bi-receipt'], tabungan: ['Tabungan', 'bi-piggy-bank'], tagihan: ['Tagihan', 'bi-calendar2-check'] };
+  function renderBerbagi(body) {
+    const G = (S.admin && S.admin.grup) || [], users = S.admin.users, nm = id => { const u = users.find(x => x.id === id); return u ? u.nama : 'Anggota'; };
+    const list = G.length ? G.map(g => '<div class="list-row d-block mb-2" style="cursor:default"><div class="d-flex flex-wrap justify-content-between align-items-start gap-2"><div class="min-w-0"><b class="d-block">' + esc(g.nama) + ' <span class="pill ' + (g.status === 'Aktif' ? 'pill-ok' : 'pill-warn') + '">' + (g.status === 'Aktif' ? 'Aktif' : 'Nonaktif') + '</span></b>' +
+        '<small class="text-2 d-block mb-1">' + g.anggota.map(a => esc(nm(a))).join(' · ') + '</small>' +
+        '<div class="d-flex flex-wrap gap-1">' + g.fitur.map(f => '<span class="pill pill-info"><i class="bi ' + ((FITUR_LABEL[f] || [])[1] || 'bi-check2') + '"></i>' + esc((FITUR_LABEL[f] || [f])[0]) + '</span>').join('') + '</div></div>' +
+        '<div class="text-nowrap"><button type="button" class="btn-x btn-soft-x btn-sm-x" data-bg-edit="' + g.id + '"><i class="bi bi-pencil"></i>Ubah</button> <button type="button" class="btn-x btn-danger-x btn-sm-x" data-bg-del="' + g.id + '"><i class="bi bi-trash3"></i>Hapus</button></div></div></div>').join('')
+      : empty('Semua akun masih privat', 'Buat grup untuk memilih akun mana yang berbagi dompet, transaksi, tabungan, atau tagihan.');
+    let right;
+    if (grupEdit) {
+      const g = grupEdit;
+      right = '<div class="card-x"><h3 class="card-title mb-3">' + tile('bi-diagram-3', '#7C5CFC') + (g.baru ? 'Buat Grup' : 'Ubah Grup') + '</h3>' +
+        '<label class="form-label" for="bgNama">Nama grup</label><input class="form-control mb-3" id="bgNama" maxlength="40" placeholder="mis. Keuangan Berdua" value="' + esc(g.nama) + '">' +
+        '<label class="form-label">Anggota <small class="text-2">(pilih minimal 2 akun aktif)</small></label><div class="d-grid gap-2 mb-3" id="bgMem">' +
+        users.filter(u => u.aktif === 'Ya' || g.anggota.indexOf(u.id) >= 0).map(u => '<label class="d-flex align-items-center gap-2"><input class="form-check-input m-0" type="checkbox" value="' + u.id + '" ' + (g.anggota.indexOf(u.id) >= 0 ? 'checked' : '') + (u.aktif !== 'Ya' ? ' disabled' : '') + '>' + avatar(u, 'avatar-xs') + '<span>' + esc(u.nama) + '</span></label>').join('') + '</div>' +
+        '<label class="form-label">Fitur yang dibagikan</label><div class="d-grid gap-2 mb-3" id="bgFit">' +
+        Object.keys(FITUR_LABEL).map(f => '<label class="d-flex align-items-center gap-2"><input class="form-check-input m-0" type="checkbox" value="' + f + '" ' + (g.fitur.indexOf(f) >= 0 ? 'checked' : '') + '><i class="bi ' + FITUR_LABEL[f][1] + ' text-2"></i><span>' + FITUR_LABEL[f][0] + '</span></label>').join('') + '</div>' +
+        '<div class="set-row"><div><b>Grup aktif</b><small>Matikan untuk menghentikan berbagi tanpa menghapus grup</small></div><div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" id="bgAktif" ' + (g.status === 'Aktif' ? 'checked' : '') + ' aria-label="Grup aktif"></div></div>' +
+        '<div class="alert-soft info my-3"><i class="bi bi-info-circle"></i><span>Hanya data berstatus <b>Bersama</b> yang terlihat sesama anggota. Data <b>Privat</b> tetap hanya milik pemiliknya.</span></div>' +
+        '<div class="d-flex flex-wrap gap-2"><button type="button" class="btn-x btn-primary-x" id="bgSave"><i class="bi bi-check2-circle"></i>Simpan Grup</button><button type="button" class="btn-x btn-soft-x" id="bgCancel">Batal</button></div></div>';
+    } else {
+      right = '<div class="card-x h-100"><h3 class="card-title mb-3">Cara Kerja</h3><ul class="d-grid gap-2 ps-3 m-0 text-2"><li>Bawaan: <b>semua akun privat</b>, tidak ada yang melihat data orang lain.</li><li>Buat grup berisi 2 akun atau lebih, lalu pilih fitur yang dibagikan.</li><li>Pengguna tetap memilih <b>Bersama</b> atau <b>Privat</b> untuk setiap data. Yang Privat tidak pernah ikut terbagi.</li><li>Mengubah atau menghapus data tetap hanya oleh pemiliknya.</li><li>Pengingat tagihan "Bersama" ikut dikirim ke anggota grup yang berbagi fitur Tagihan.</li></ul></div>';
+    }
+    body.innerHTML = '<div class="row g-3"><div class="col-lg-7"><div class="card-x"><div class="card-head"><div><h3 class="card-title">Berbagi Data Antar Akun</h3><p class="card-sub">Tentukan siapa berbagi fitur apa.</p></div><button type="button" class="btn-x btn-primary-x" id="bgNew"><i class="bi bi-plus-circle"></i>Buat Grup</button></div>' + list + '</div></div><div class="col-lg-5">' + right + '</div></div>';
+    $('#bgNew', body).addEventListener('click', () => { grupEdit = { id: uuid(), nama: '', anggota: [], fitur: ['dompet', 'transaksi', 'tabungan', 'tagihan'], status: 'Aktif', baru: true }; renderBerbagi(body); });
+    $$('[data-bg-edit]', body).forEach(b => b.addEventListener('click', () => { const g = G.find(x => x.id === b.dataset.bgEdit); if (g) { grupEdit = Object.assign({}, g, { anggota: g.anggota.slice(), fitur: g.fitur.slice() }); renderBerbagi(body); } }));
+    $$('[data-bg-del]', body).forEach(b => b.addEventListener('click', async () => {
+      if (!(await confirmBox({ title: 'Hapus grup berbagi?', body: 'Anggota tidak lagi saling melihat data "Bersama" lewat grup ini. Datanya sendiri tidak dihapus.', ok: 'Hapus grup' }))) return;
+      try { await api('adminHapusGrup', S.token, b.dataset.bgDel); S.admin.grup = G.filter(x => x.id !== b.dataset.bgDel); grupEdit = null; toast('Grup dihapus.', 'success'); refreshData(null, true); } catch (e) { toast(e.message, 'danger'); }
+    }));
+    if (grupEdit) {
+      $('#bgCancel', body).addEventListener('click', () => { grupEdit = null; renderBerbagi(body); });
+      $('#bgSave', body).addEventListener('click', e => withBtn(e.currentTarget, async () => {
+        const nama = $('#bgNama', body).value.trim();
+        const ang = $$('#bgMem input:checked', body).map(i => i.value), fit = $$('#bgFit input:checked', body).map(i => i.value);
+        if (invalid($('#bgNama', body), !nama)) return toast('Nama grup wajib diisi.', 'warning');
+        if (ang.length < 2) return toast('Pilih minimal 2 anggota.', 'warning');
+        if (!fit.length) return toast('Pilih minimal 1 fitur yang dibagikan.', 'warning');
+        try {
+          const r = await api('adminSimpanGrup', S.token, { id: grupEdit.id, nama: nama, anggota: ang, fitur: fit, status: $('#bgAktif', body).checked ? 'Aktif' : 'Nonaktif' });
+          const i = G.findIndex(x => x.id === r.id); if (i >= 0) G[i] = r; else G.push(r);
+          S.admin.grup = G; grupEdit = null; toast('Grup berbagi disimpan.', 'success'); refreshData(null, true);
+        } catch (err) { toast(err.message, 'danger'); }
       }));
     }
   }
@@ -1385,7 +1454,7 @@
   // ════════════════════════════════════════════════════════════════════════
   //  16. FORM: CATAT / EDIT TRANSAKSI (input super cepat)
   // ════════════════════════════════════════════════════════════════════════
-  const TF = { mode: 'create', jenis: 'Keluar', kategoriId: '', dompetId: '', privasi: 'Bersama', privTouched: false, file: null, hapusStruk: false, orig: null };
+  const TF = { mode: 'create', jenis: 'Keluar', kategoriId: '', dompetId: '', privasi: 'Privat', privTouched: false, file: null, hapusStruk: false, orig: null };
   function katUsage(jenis) {
     const since = addDays(today(), -120), u = {};
     S.transaksi.forEach(t => { if (isMine(t) && t.jenis === jenis && t.tanggal >= since) u[t.kategoriId] = (u[t.kategoriId] || 0) + 1; });
@@ -1450,7 +1519,7 @@
     renderTrxDompet();
     setTrxJenis(jenis || 'Keluar');
     const d = idx.dompet.get(TF.dompetId);
-    setTrxPriv(d && d.privasi === 'Privat' ? 'Privat' : (S.me.privasiDefault || 'Bersama'));
+    setTrxPriv(d && d.privasi === 'Privat' ? 'Privat' : (S.me.privasiDefault || 'Privat'));
     setTrxFile(null);
     fillCatatanList();
     showModal('mTrx');
@@ -1648,7 +1717,7 @@
     $('#dpJenisCustom').value = d && std.indexOf(d.jenis) < 0 ? d.jenis : '';
     $('#dpCustomWrap').hidden = $('#dpJenis').value !== '__custom';
     $('#dpSaldo').value = d ? fmtNum(d.saldoAwal) : '';
-    segSet($('#dpPriv'), d ? d.privasi : (S.me.privasiDefault || 'Bersama'));
+    segSet($('#dpPriv'), d ? d.privasi : (S.me.privasiDefault || 'Privat'));
     const paint = () => swatches($('#dpWarna'), DF.warna, c => { DF.warna = c; paint(); });
     paint();
     const del = $('#dpDel');
@@ -1735,7 +1804,7 @@
     $('#mTabTitle').textContent = g ? 'Ubah Pos Tabungan' : 'Pos Tabungan Baru';
     $('#tbNama').value = g ? g.nama : ''; $('#tbTarget').value = g ? fmtNum(g.target) : ''; $('#tbTgl').value = g ? g.targetTanggal : '';
     $('#tbCatatan').value = g ? g.catatan : ''; $('#tbAwal').value = ''; $('#tbAwalWrap').hidden = !!g;
-    segSet($('#tbPriv'), g ? g.privasi : (S.me.privasiDefault || 'Bersama'));
+    segSet($('#tbPriv'), g ? g.privasi : (S.me.privasiDefault || 'Privat'));
     const paintI = () => icons($('#tbIkon'), ICONS_TAB, GF.ikon, i => { GF.ikon = i; paintI(); });
     const paintW = () => swatches($('#tbWarna'), GF.warna, c => { GF.warna = c; paintW(); });
     paintI(); paintW();
@@ -1833,7 +1902,7 @@
     katKeluarOpts($('#tgKategori'), b ? b.kategoriId : 'KAT-UTILITAS', '— Pilih kategori —');
     dompetOpts($('#tgDompet'), b ? b.dompetId : '', '— Belum ditentukan —');
     $('#tgCatatan').value = b ? b.catatan : '';
-    segSet($('#tgPriv'), b ? b.privasi : (S.me.privasiDefault || 'Bersama'));
+    segSet($('#tgPriv'), b ? b.privasi : (S.me.privasiDefault || 'Privat'));
     $('#tgDel').hidden = !b;
     $$('#formTagihan .is-invalid').forEach(x => x.classList.remove('is-invalid'));
     showModal('mTagihan');
@@ -1905,6 +1974,61 @@
       }
     });
     modal('mBayar').hide();
+  }
+
+  // ── Foto profil ────────────────────────────────────────────────────────
+  function refreshAvatars() {
+    updateGlobal();
+    Object.keys(RENDER).forEach(p => S.dirty.add(p));
+    renderPage(S.page);
+  }
+  /** Muat foto pengguna yang punya foto (sekali per versi); gagal = tetap tampil inisial. */
+  async function loadFotos() {
+    if (!S.token) return;
+    S.users.forEach(u => { if (!u.foto) { delete FOTO[u.id]; delete FOTOV[u.id]; } });
+    const need = S.users.filter(u => u.foto && FOTOV[u.id] !== u.foto).map(u => u.id);
+    if (!need.length) return;
+    try {
+      const r = await api('getFotoProfil', S.token, need);
+      let n = 0;
+      need.forEach(id => { if (r && r[id]) { FOTO[id] = r[id]; FOTOV[id] = (idx.user.get(id) || {}).foto; n++; } });
+      if (n) refreshAvatars();
+    } catch (e) { /* abaikan: inisial tetap tampil */ }
+  }
+  function setUserFoto(id, ver, dataUrl) {
+    const u = idx.user.get(id); if (u) u.foto = ver || '';
+    if (ver && dataUrl) { FOTO[id] = dataUrl; FOTOV[id] = ver; } else { delete FOTO[id]; delete FOTOV[id]; }
+    refreshAvatars();
+  }
+  /** Potong tengah jadi persegi 256 px (JPEG) → kecil & cepat diunggah. */
+  async function prepFoto(file) {
+    if (['image/jpeg', 'image/png', 'image/webp'].indexOf(file.type) < 0) throw new Error('Format foto harus JPG atau PNG.');
+    if (file.size > 10 * 1024 * 1024) throw new Error('Foto terlalu besar (maks. 10 MB).');
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Gambar tidak dapat dibaca.')); i.src = url; });
+      const side = Math.min(img.width, img.height), sx = (img.width - side) / 2, sy = (img.height - side) / 2;
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 256, 256);
+      ctx.drawImage(img, sx, sy, side, side, 0, 0, 256, 256);
+      return { mime: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.85).split(',')[1] };
+    } finally { URL.revokeObjectURL(url); }
+  }
+  async function uploadFoto(file, btn) {
+    if (!file) return;
+    await withBtn(btn, async () => {
+      try {
+        const f = await prepFoto(file);
+        const r = await api('simpanFotoProfil', S.token, { mime: f.mime, data: f.data });
+        S.me = Object.assign(S.me, r.me);
+        setUserFoto(S.me.id, r.me.foto, r.foto);
+        toast('Foto profil diperbarui.', 'success');
+      } catch (e) { toast(e.message, 'danger'); }
+    });
+  }
+  async function hapusFoto() {
+    if (!(await confirmBox({ title: 'Hapus foto profil?', body: 'Avatar kembali memakai inisial namamu.', ok: 'Hapus foto' }))) return;
+    try { const r = await api('hapusFotoProfil', S.token); S.me = Object.assign(S.me, r.me); setUserFoto(S.me.id, '', ''); toast('Foto profil dihapus.', 'success'); } catch (e) { toast(e.message, 'danger'); }
   }
 
   // ── Admin: pengguna ────────────────────────────────────────────────────
@@ -1999,6 +2123,7 @@
     if (typeof b.remember === 'boolean') S.remember = b.remember;
     Object.assign(PUB, { warnaUtama: S.settings.warnaUtama, warnaAksen: S.settings.warnaAksen, kustomisasi: S.settings.kustomisasi, hariPengingat: S.settings.hariPengingat });
     reindex();
+    loadFotos();
   }
   function enterApp(b, isLogin) {
     loadBoot(b);
@@ -2068,13 +2193,13 @@
     resetState(); showAuth(); setAuthMode('login');
     toast('Kamu sudah keluar. Sampai jumpa!', 'info');
   }
-  async function refreshData(btn) {
+  async function refreshData(btn, silent) {
     try {
       const b = await (btn ? withBtn(btn, () => api('getBoot', S.token)) : api('getBoot', S.token));
       loadBoot(b); applyTheme(); buildNav();
       S.mounted = {}; Object.keys(RENDER).forEach(p => S.dirty.add(p));
       go(S.page, { force: true }); updateGlobal();
-      toast('Data diperbarui dari server.', 'success');
+      if (!silent) toast('Data diperbarui dari server.', 'success');
     } catch (e) { if (e.code !== 'AUTH') toast(e.message, 'danger'); }
   }
 
@@ -2149,7 +2274,7 @@
     $('#trxDompet').addEventListener('click', e => {
       const b = e.target.closest('[data-id]'); if (!b) return;
       TF.dompetId = b.dataset.id; $$('button', $('#trxDompet')).forEach(x => x.classList.toggle('active', x === b)); $('#trxDompetErr').hidden = true;
-      const d = idx.dompet.get(TF.dompetId); if (d && !TF.privTouched) setTrxPriv(d.privasi === 'Privat' ? 'Privat' : (S.me.privasiDefault || 'Bersama'));
+      const d = idx.dompet.get(TF.dompetId); if (d && !TF.privTouched) setTrxPriv(d.privasi === 'Privat' ? 'Privat' : (S.me.privasiDefault || 'Privat'));
     });
     const nom = $('#trxNominal');
     nominalInput(nom);

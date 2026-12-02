@@ -171,6 +171,9 @@ a { color: var(--c-primary-strong); }
 .tile-lg { width: 52px; height: 52px; border-radius: 16px; font-size: 24px; }
 .avatar { width: 32px; height: 32px; border-radius: 50%; display: inline-grid; place-items: center; color: #fff; font-weight: 800; font-size: 12px; flex: 0 0 auto; box-shadow: 0 0 0 2px var(--surface); }
 .avatar-lg { width: 44px; height: 44px; font-size: 15px; }
+.avatar { overflow: hidden; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 50%; }
+.avatar.avatar-foto { background: transparent !important; }
 .avatar-xs { width: 22px; height: 22px; font-size: 9px; }
 
 /* ── 8. Kartu ────────────────────────────────────────────────────────────── */

@@ -199,8 +199,7 @@
 
   /** Panggil fungsi backend: POST { action, args } → { success, data, message, code }.
    *  Content-Type text/plain sengaja dipakai agar browser TIDAK mengirim preflight CORS (GAS tidak menjawabnya). */
-  async function api(fn) {
-    const args = Array.prototype.slice.call(arguments, 1);
+  async function apiCall(fn, args) {
     const url = assertUrl();
     const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), API_TIMEOUT_MS);
     let text;
@@ -214,11 +213,61 @@
     let res = null;
     try { res = JSON.parse(text); } catch (e) { /* bukan JSON */ }
     if (!res) throw new Error('Respons server tidak valid. Pastikan Web App sudah di-deploy ulang dengan versi terbaru.');
+    if (res.ms > 4000 && window.console) console.warn('[LAPKEU] lambat di server:', fn, res.ms + ' ms');
     if (res.success) return res.data;
     const err = new Error(res.message || 'Terjadi kesalahan.'); err.code = res.code;
     if (res.code === 'AUTH') sessionExpired(res.message);
     throw err;
   }
+
+  // ── TURBO: penyimpanan beruntun digabung jadi SATU permintaan ke server ──
+  // Aksi tulis masuk antrean FIFO. Selama satu permintaan berjalan, yang menyusul dikumpulkan
+  // lalu dikirim bersama (batchTulis). Urutan tetap terjaga; backend lama otomatis dipakai satu-satu.
+  const BATCHABLE = new Set(['simpanTransaksi', 'simpanTransfer', 'hapusTransaksi', 'simpanDompet', 'hapusDompet', 'simpanKategori', 'hapusKategori', 'simpanTabungan', 'hapusTabungan', 'mutasiTabungan', 'simpanTagihan', 'hapusTagihan', 'bayarTagihan', 'simpanProfil']);
+  const BATCH_MAX = 8, BATCH_SMALL = 60000;
+  let batchOk = true, pumping = false;
+  const sendQ = [];
+  function api(fn) {
+    const args = Array.prototype.slice.call(arguments, 1);
+    if (!BATCHABLE.has(fn)) return apiCall(fn, args);               // baca/login/admin: langsung
+    return new Promise((resolve, reject) => {
+      let small = true; try { small = JSON.stringify(args).length < BATCH_SMALL; } catch (e) { small = false; }   // lampiran struk besar → kirim sendiri
+      sendQ.push({ fn: fn, args: args, batchable: small, resolve: resolve, reject: reject });
+      if (!pumping) setTimeout(pump, 0);
+    });
+  }
+  async function pump() {
+    if (pumping) return;
+    pumping = true;
+    try {
+      while (sendQ.length) {
+        const group = [];
+        if (batchOk && sendQ[0].batchable) { while (sendQ.length && sendQ[0].batchable && group.length < BATCH_MAX) group.push(sendQ.shift()); }
+        else group.push(sendQ.shift());
+        await sendGroup(group);
+      }
+    } finally { pumping = false; }
+  }
+  async function sendOne(g) { try { g.resolve(await apiCall(g.fn, g.args)); } catch (e) { g.reject(e); } }
+  async function sendGroup(group) {
+    if (group.length === 1) return sendOne(group[0]);
+    let results;
+    try { results = await apiCall('batchTulis', [group.map(g => ({ action: g.fn, args: g.args }))]); }
+    catch (e) {
+      if (e.code === 'NOT_FOUND') { batchOk = false; for (const g of group) await sendOne(g); return; }   // backend lama
+      group.forEach(g => g.reject(e));
+      return;
+    }
+    group.forEach((g, i) => {
+      const r = results && results[i];
+      if (r && r.success) return g.resolve(r.data);
+      const err = new Error((r && r.message) || 'Terjadi kesalahan.'); err.code = r && r.code;
+      if (err.code === 'AUTH') sessionExpired(err.message);
+      g.reject(err);
+    });
+  }
+  /** Bangunkan server (hindari cold start 3–8 dtk) selama aplikasi terbuka dan terlihat. */
+  function keepWarm() { try { fetch(assertUrl() + '?action=ping', { cache: 'no-store' }).catch(() => {}); } catch (e) { /* abaikan */ } }
 
   /** GET data publik (tanpa login): nama, warna, logo, status setup. */
   async function fetchPublicConfig() {
@@ -233,12 +282,9 @@
     finally { clearTimeout(timer); }
   }
 
-  let queue = Promise.resolve();
   function enqueue(task) {
     S.pending++; updateSync();
-    const p = queue.then(task).finally(() => { S.pending--; updateSync(); });
-    queue = p.catch(() => {});
-    return p;
+    return Promise.resolve().then(task).finally(() => { S.pending--; updateSync(); });   // urutan dijaga antrean kirim (sendQ)
   }
   function updateSync() {
     const el = $('#syncState');
@@ -2309,6 +2355,8 @@
     $('#formUser').addEventListener('submit', e => { e.preventDefault(); submitUser(); });
     // Peringatan bila menutup tab saat data belum tersimpan
     window.addEventListener('beforeunload', e => { if (S.pending > 0) { e.preventDefault(); e.returnValue = ''; } });
+    setInterval(() => { if (document.visibilityState === 'visible' && S.token) keepWarm(); }, 4 * 60 * 1000);   // jaga server tetap hangat
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.token) keepWarm(); });
     // Ubah tema sistem
     if (window.matchMedia) matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => chartDefaults());
   }

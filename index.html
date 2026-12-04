@@ -213,6 +213,11 @@
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
         </div>
         <div class="modal-body">
+          <button type="button" class="scan-cta mb-3" id="trxScan">
+            <span class="sc-ico"><i class="bi bi-upc-scan"></i></span>
+            <span class="flex-grow-1 min-w-0"><b>Scan struk dengan AI</b><small>Foto struk → nominal, tanggal &amp; kategori terisi otomatis</small></span>
+            <span class="ai-badge">AI</span><i class="bi bi-chevron-right text-2"></i>
+          </button>
           <div class="seg seg-block seg-trx mb-3" id="trxSeg" role="radiogroup" aria-label="Jenis transaksi">
             <button type="button" data-v="Keluar" role="radio"><i class="bi bi-arrow-up-right"></i>Pengeluaran</button>
             <button type="button" data-v="Masuk" role="radio"><i class="bi bi-arrow-down-left"></i>Pemasukan</button>
@@ -261,6 +266,129 @@
           <button type="button" class="btn-x btn-soft-x" id="trxSaveMore"><i class="bi bi-plus-lg"></i>Simpan &amp; Tambah Lagi</button>
           <button type="submit" class="btn-x btn-primary-x" id="trxSave"><i class="bi bi-check2-circle"></i>Simpan</button>
         </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- v1.4 · Scan struk dengan AI: foto → AI membaca → validasi → simpan -->
+  <div class="modal fade modal-sheet" id="mScan" tabindex="-1" aria-labelledby="mScanTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+      <form class="modal-content" id="formScan" novalidate>
+        <div class="modal-header">
+          <h2 class="modal-title d-flex align-items-center gap-2" id="mScanTitle"><span class="ai-badge lg"><i class="bi bi-stars"></i>AI</span>Scan Struk</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+        </div>
+        <div class="modal-body">
+
+          <!-- Langkah 1 · ambil foto -->
+          <div data-sc-step="pilih">
+            <div class="seg seg-block seg-trx mb-3" id="scJenisAwal" role="radiogroup" aria-label="Jenis transaksi">
+              <button type="button" data-v="Keluar" role="radio"><i class="bi bi-arrow-up-right"></i>Pengeluaran</button>
+              <button type="button" data-v="Masuk" role="radio"><i class="bi bi-arrow-down-left"></i>Pemasukan</button>
+            </div>
+            <div class="alert-soft info mb-3" id="scBelum" hidden></div>
+            <div class="scan-hero" id="scHero">
+              <div class="scan-frame" aria-hidden="true">
+                <i class="bi bi-receipt-cutoff"></i>
+                <span class="sf-c tl"></span><span class="sf-c tr"></span><span class="sf-c bl"></span><span class="sf-c br"></span>
+                <span class="sf-line"></span>
+              </div>
+              <b>Foto struk, nota, atau bukti transfer</b>
+              <small>AI membaca nominal, tanggal, toko &amp; kategori. Kamu memeriksa hasilnya dulu sebelum disimpan.</small>
+              <div class="scan-btns">
+                <button type="button" class="btn-x btn-primary-x" id="scKamera"><i class="bi bi-camera"></i>Ambil Foto</button>
+                <button type="button" class="btn-x btn-soft-x" id="scGaleri"><i class="bi bi-image"></i>Pilih dari Galeri</button>
+              </div>
+              <input type="file" id="scFileKamera" accept="image/*" capture="environment" hidden>
+              <input type="file" id="scFileGaleri" accept="image/*" hidden>
+            </div>
+            <ul class="scan-tips">
+              <li><i class="bi bi-brightness-high"></i><span>Cahaya cukup, tanpa bayangan atau pantulan</span></li>
+              <li><i class="bi bi-aspect-ratio"></i><span>Seluruh struk masuk bingkai, terutama baris TOTAL</span></li>
+              <li><i class="bi bi-shield-lock"></i><span>Foto hanya dikirim ke penyedia AI untuk dibaca</span></li>
+            </ul>
+          </div>
+
+          <!-- Langkah 2 · AI membaca -->
+          <div data-sc-step="baca" hidden>
+            <div class="scan-read">
+              <div class="scan-photo"><img id="scFotoBaca" alt="Foto struk yang sedang dibaca"><span class="sf-line"></span></div>
+              <div class="min-w-0">
+                <div class="scan-status"><span class="spin"></span><div class="min-w-0"><b id="scStatus">Membaca struk…</b><small id="scStatusSub">Biasanya 3–10 detik</small></div></div>
+                <ol class="scan-steps" id="scSteps">
+                  <li data-s="1"><i class="bi"></i>Menyiapkan foto</li>
+                  <li data-s="2"><i class="bi"></i>Mengirim ke AI</li>
+                  <li data-s="3"><i class="bi"></i>Membaca nominal &amp; tanggal</li>
+                  <li data-s="4"><i class="bi"></i>Mencocokkan kategori</li>
+                </ol>
+              </div>
+            </div>
+          </div>
+
+          <!-- Langkah 2b · gagal dibaca -->
+          <div data-sc-step="gagal" hidden>
+            <div class="scan-fail">
+              <img id="scGagalFoto" alt="">
+              <div class="min-w-0">
+                <span class="tile tile-lg" style="background:var(--warn-bg);color:var(--c-sunny-text)"><i class="bi bi-emoji-frown"></i></span>
+                <h3 id="scGagalJudul">Struk belum terbaca</h3>
+                <p id="scGagalPesan"></p>
+                <p class="small text-2 mb-2">Coba foto lebih dekat dan terang, atau isi manual — foto tetap terlampir sebagai bukti.</p>
+                <button type="button" class="btn-x btn-tint-x btn-sm-x" data-action="ai-setup" id="scGagalAdmin" hidden><i class="bi bi-gear"></i>Buka pengaturan AI</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Langkah 3 · VALIDASI sebelum disimpan -->
+          <div data-sc-step="cek" hidden>
+            <div class="scan-cek">
+              <aside class="scan-side" id="scSide">
+                <div class="scan-sum">
+                  <button type="button" class="scan-thumb" id="scThumb" aria-expanded="false" aria-controls="scZoom" title="Tampilkan foto struk"><img id="scFotoCek" alt=""><i class="bi bi-arrows-angle-expand"></i></button>
+                  <div class="min-w-0 flex-grow-1">
+                    <div class="d-flex flex-wrap gap-1 mb-1" id="scChips"></div>
+                    <b class="d-block text-truncate" id="scMerchant"></b>
+                    <small class="text-2 d-block text-truncate" id="scMeta"></small>
+                  </div>
+                </div>
+                <div class="scan-zoom" id="scZoom"><img id="scFotoZoom" alt="Foto struk untuk dicocokkan"></div>
+              </aside>
+              <div class="scan-form min-w-0">
+                <div class="scan-warn" id="scWarn" aria-live="polite"></div>
+                <div class="seg seg-block seg-trx mt-3" id="scJenis" role="radiogroup" aria-label="Jenis transaksi">
+                  <button type="button" data-v="Keluar" role="radio"><i class="bi bi-arrow-up-right"></i>Pengeluaran</button>
+                  <button type="button" data-v="Masuk" role="radio"><i class="bi bi-arrow-down-left"></i>Pemasukan</button>
+                </div>
+                <label class="form-label mt-3 d-flex align-items-center gap-2" for="scNominal">Nominal <span id="scConfTotal"></span></label>
+                <div class="amount-box" id="scNominalBox"><span>Rp</span><input type="text" id="scNominal" inputmode="numeric" autocomplete="off" placeholder="0" aria-describedby="scNominalErr"></div>
+                <div class="invalid-msg" id="scNominalErr" hidden>Nominal wajib diisi.</div>
+                <details class="scan-items mt-2" id="scItems" hidden>
+                  <summary><i class="bi bi-list-check"></i><span id="scItemsJudul"></span><span class="ms-auto amt" id="scItemsTotal"></span><i class="bi bi-chevron-down si-chev"></i></summary>
+                  <div class="si-body" id="scItemsBody"></div>
+                </details>
+                <div class="row g-2 mt-1">
+                  <div class="col-sm-6"><label class="form-label d-flex align-items-center gap-2" for="scTanggal">Tanggal &amp; waktu <span id="scConfTgl"></span></label><input type="datetime-local" class="form-control" id="scTanggal"></div>
+                  <div class="col-sm-6"><label class="form-label d-flex align-items-center gap-2" for="scCatatan">Catatan <span id="scConfToko"></span></label><input type="text" class="form-control" id="scCatatan" maxlength="300" autocomplete="off" placeholder="mis. Belanja di Indomaret"></div>
+                </div>
+                <label class="form-label mt-3 mb-2 d-flex align-items-center gap-2">Kategori <span id="scConfKat"></span></label>
+                <div class="pick-grid" id="scKat" role="radiogroup" aria-label="Kategori"></div>
+                <div class="invalid-msg" id="scKatErr" hidden>Pilih kategori.</div>
+                <label class="form-label mt-3 mb-2">Dompet</label>
+                <div class="chip-pick" id="scDompet" role="radiogroup" aria-label="Dompet"></div>
+                <div class="invalid-msg" id="scDompetErr" hidden>Pilih dompet.</div>
+                <div class="form-hint" id="scDompetHint"></div>
+                <label class="form-label mt-3">Visibilitas</label>
+                <div class="seg seg-block seg-priv" id="scPriv" role="radiogroup" aria-label="Visibilitas">
+                  <button type="button" data-v="Bersama" role="radio"><i class="bi bi-people-fill"></i>Bersama</button>
+                  <button type="button" data-v="Privat" role="radio"><i class="bi bi-lock-fill"></i>Privat</button>
+                </div>
+                <label class="scan-check mt-3"><input type="checkbox" class="form-check-input" id="scLampir" checked><span><b>Lampirkan foto sebagai bukti</b><small id="scLampirInfo">Tersimpan di Drive bersama transaksi</small></span></label>
+                <label class="scan-check confirm" id="scSetujuBox"><input type="checkbox" class="form-check-input" id="scSetuju"><span><b>Data sudah saya cocokkan dengan struk</b><small>AI bisa salah baca. Periksa nominal, tanggal, dan kategori sebelum menyimpan.</small></span></label>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer" id="scFoot"></div>
       </form>
     </div>
   </div>
@@ -503,6 +631,7 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <script src="js/config.js"></script>
+  <script src="js/ai-setup.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

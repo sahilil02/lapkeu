@@ -320,7 +320,7 @@ a { color: var(--c-primary-strong); }
 .qa .lbl-long { display: none; }
 @media (min-width: 576px) { .qa .lbl-short { display: none; } .qa .lbl-long { display: inline; } }
 .hero-mascot { position: absolute; right: 18px; top: 50%; transform: translateY(-50%); display: none; }
-.qa-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.qa-grid { display: grid; grid-template-columns: repeat(var(--qa-n, 5), minmax(0, 1fr)); gap: 8px; }
 .qa { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 4px; border-radius: 18px; background: var(--surface); border: 1px solid var(--border); cursor: pointer; text-align: center; transition: transform .2s var(--ease), box-shadow .2s ease, border-color .2s ease; min-width: 0; color: var(--text); }
 .qa:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); border-color: rgba(var(--c-primary-rgb), .3); }
 .qa .qa-ico { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; font-size: 21px; }
@@ -599,6 +599,161 @@ a { color: var(--c-primary-strong); }
 }
 @media (min-width: 1400px) { .kpi-value { font-size: 26px; } }
 @media (min-width: 992px) { .auth { grid-template-columns: 1.1fr 1fr; } .auth-art { display: flex; flex-direction: column; justify-content: center; } .auth-panel { padding: 48px; } }
+
+/* ── 18. v1.4 · Scan struk AI + penghalusan tampilan ─────────────────────── */
+/* 18a. Penghalusan umum (hanya tampilan; perilaku fitur tidak berubah) */
+button, .qa, .pick, .chip-pick button, .wallet-card, .mitem, .list-row, .kat-card, .scan-cta { -webkit-tap-highlight-color: transparent; }
+.qa:active, .pick:active, .chip-pick button:active, .wallet-card:active, .mitem:active, .glass:active, .kat-card:active, .seg > button:active, .quick-amt button:active { transform: scale(.97); }
+.modal-body, .pick-grid, .chip-pick, .scroll-x, .notif-menu, .tbl-wrap { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.pick-grid, .chip-pick, .scroll-x, .scan-zoom, .si-body, .seg { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+.seg::-webkit-scrollbar, .pick-grid::-webkit-scrollbar, .chip-pick::-webkit-scrollbar, .scroll-x::-webkit-scrollbar, .scan-zoom::-webkit-scrollbar, .si-body::-webkit-scrollbar { width: 6px; height: 6px; }
+.seg::-webkit-scrollbar-thumb, .pick-grid::-webkit-scrollbar-thumb, .chip-pick::-webkit-scrollbar-thumb, .scroll-x::-webkit-scrollbar-thumb, .scan-zoom::-webkit-scrollbar-thumb, .si-body::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 99px; }
+.ph-title, .card-title, .hero-greet, .empty h3, .modal-title { text-wrap: balance; }
+.empty p, .card-sub, .ph-sub, .form-hint { text-wrap: pretty; }
+.modal-backdrop.fade { transition: opacity .28s ease; }
+@media (min-width: 576px) {
+  .modal.fade .modal-dialog { transform: translateY(18px) scale(.97); transition: transform .36s var(--ease); }
+  .modal.show .modal-dialog { transform: none; }
+}
+/* Di layar sentuh, efek "terangkat" saat hover tidak tertinggal setelah diketuk */
+@media (hover: none) {
+  .qa:hover, .wallet-card:hover, .kat-card:hover, .glass:hover, .btn-primary-x:hover, .btn-accent-x:hover, .scan-cta:hover { transform: none; }
+}
+@media (max-width: 575.98px) { .qa-grid { gap: 6px; } }
+@media (max-width: 359.98px) { .qa-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* 18b. Lencana AI & tombol pintas scan */
+.ai-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 900; letter-spacing: .04em; line-height: 1.5; color: #fff; background: linear-gradient(135deg, var(--c-primary), var(--c-accent)); flex: 0 0 auto; }
+.ai-badge.lg { font-size: 12px; padding: 3px 10px; }
+.ai-dot { position: absolute; top: -5px; right: -9px; font-style: normal; font-size: 9px; font-weight: 900; letter-spacing: .04em; line-height: 1; padding: 3px 5px; border-radius: 99px; background: var(--c-sunny); color: #3B2A00; box-shadow: 0 0 0 2px var(--surface); pointer-events: none; }
+.qa-ai .qa-ico { position: relative; background: linear-gradient(135deg, var(--c-primary), var(--c-accent)) !important; color: #fff !important; box-shadow: 0 8px 18px -8px rgba(var(--c-accent-rgb), .85); }
+.qa-ai .qa-ico i { animation: aiPulse 2.8s ease-in-out infinite; }
+@keyframes aiPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+.scan-cta { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border-radius: 16px; border: 1.5px dashed rgba(var(--c-accent-rgb), .45); background: linear-gradient(120deg, rgba(var(--c-primary-rgb), .07), rgba(var(--c-accent-rgb), .10)); color: var(--text); text-align: left; cursor: pointer; transition: transform .18s var(--ease), border-color .2s ease, box-shadow .2s ease; }
+.scan-cta:hover { border-style: solid; border-color: rgba(var(--c-accent-rgb), .65); box-shadow: 0 10px 22px -12px rgba(var(--c-accent-rgb), .7); transform: translateY(-1px); }
+.scan-cta:active { transform: scale(.98); }
+.scan-cta .sc-ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: 0 0 auto; font-size: 19px; color: #fff; background: linear-gradient(135deg, var(--c-primary), var(--c-accent)); }
+.scan-cta b { display: block; font-size: 14px; line-height: 1.25; }
+.scan-cta small { display: block; font-size: 12px; color: var(--text-2); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 18c. Langkah 1 · ambil foto */
+.scan-hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 22px 16px 18px; border-radius: 22px; border: 1.5px dashed var(--border-strong); background: radial-gradient(120% 80% at 50% 0%, rgba(var(--c-accent-rgb), .10), transparent 62%), var(--surface-soft); transition: border-color .2s ease, background-color .2s ease; }
+.scan-hero.drag { border-color: var(--c-accent); background-color: rgba(var(--c-accent-rgb), .07); }
+.scan-hero b { font-family: var(--font-head); font-size: 16px; margin-top: 8px; }
+.scan-hero small { color: var(--text-2); font-size: 13px; font-weight: 600; max-width: 380px; }
+.scan-btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 10px; }
+.scan-frame { position: relative; width: 108px; height: 128px; border-radius: 18px; display: grid; place-items: center; font-size: 50px; color: var(--c-accent); background: var(--surface); box-shadow: var(--shadow-2); overflow: hidden; }
+.sf-c { position: absolute; width: 18px; height: 18px; border: 3px solid var(--c-primary); }
+.sf-c.tl { top: 8px; left: 8px; border-right: 0; border-bottom: 0; border-radius: 7px 0 0 0; }
+.sf-c.tr { top: 8px; right: 8px; border-left: 0; border-bottom: 0; border-radius: 0 7px 0 0; }
+.sf-c.bl { bottom: 8px; left: 8px; border-right: 0; border-top: 0; border-radius: 0 0 0 7px; }
+.sf-c.br { bottom: 8px; right: 8px; border-left: 0; border-top: 0; border-radius: 0 0 7px 0; }
+.sf-line { position: absolute; left: 8%; right: 8%; height: 2px; top: 12%; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--c-primary), transparent); box-shadow: 0 0 12px 2px rgba(var(--c-primary-rgb), .55); animation: scanLine 2.2s ease-in-out infinite; }
+@keyframes scanLine { 0%, 100% { top: 12%; } 50% { top: 86%; } }
+.scan-tips { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 8px; }
+.scan-tips li { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; color: var(--text-2); font-weight: 700; }
+.scan-tips i { color: var(--c-primary-strong); font-size: 15px; line-height: 1.3; }
+[data-theme="dark"] .scan-tips i { color: var(--bersama-fg); }
+
+/* 18d. Langkah 2 · AI membaca / gagal */
+.scan-read { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 18px; align-items: center; padding: 6px 0; }
+.scan-photo { position: relative; width: 124px; height: 164px; border-radius: 16px; overflow: hidden; background: var(--surface-soft); box-shadow: var(--shadow-2); }
+.scan-photo img { width: 100%; height: 100%; object-fit: cover; }
+.scan-photo img:not([src]) { visibility: hidden; }
+.scan-photo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(var(--c-accent-rgb), .10), rgba(var(--c-primary-rgb), .16)); }
+.scan-photo .sf-line { z-index: 1; }
+.scan-status { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; }
+.scan-status .spin { width: 22px; height: 22px; color: var(--c-accent); flex: 0 0 auto; }
+.scan-status b { display: block; font-size: 15px; }
+.scan-status small { display: block; color: var(--text-2); font-size: 12px; font-weight: 700; }
+.scan-steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 7px; }
+.scan-steps li { display: flex; align-items: center; gap: 9px; font-size: 13px; font-weight: 700; color: var(--text-3); transition: color .25s ease; }
+.scan-steps li i { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--border-strong); display: inline-grid; place-items: center; font-size: 11px; flex: 0 0 auto; transition: all .25s var(--ease); }
+.scan-steps li.on { color: var(--text); }
+.scan-steps li.on i { border-color: var(--c-accent); box-shadow: 0 0 0 4px rgba(var(--c-accent-rgb), .16); }
+.scan-steps li.done { color: var(--text-2); }
+.scan-steps li.done i { border-color: var(--c-primary); background: var(--c-primary); color: #fff; }
+.scan-fail { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 18px; align-items: start; }
+.scan-fail img { width: 112px; height: 148px; object-fit: cover; border-radius: 14px; background: var(--surface-soft); box-shadow: var(--shadow-1); }
+.scan-fail img:not([src]), .scan-fail img[src=""] { visibility: hidden; }
+.scan-fail h3 { font-size: 18px; margin: 10px 0 4px; }
+.scan-fail p { color: var(--text-2); font-size: 14px; margin: 0 0 8px; overflow-wrap: anywhere; }
+@media (max-width: 420px) {
+  .scan-read, .scan-fail { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; }
+  .scan-status { justify-content: center; text-align: left; }
+  .scan-steps { justify-content: center; text-align: left; }
+}
+
+/* 18e. Langkah 3 · validasi */
+.scan-cek { display: grid; gap: 14px; }
+.scan-sum { display: flex; gap: 12px; align-items: center; padding: 10px; border-radius: 16px; background: var(--surface-soft); border: 1px solid var(--border); }
+.scan-sum b { font-size: 15px; }
+.scan-thumb { position: relative; width: 56px; height: 70px; flex: 0 0 auto; border-radius: 12px; overflow: hidden; border: 1px solid var(--border); padding: 0; background: var(--surface); cursor: zoom-in; }
+.scan-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.scan-thumb i { position: absolute; right: 3px; bottom: 3px; width: 20px; height: 20px; border-radius: 7px; display: grid; place-items: center; font-size: 10px; color: #fff; background: rgba(31,42,55,.62); }
+.scan-zoom { display: none; margin-top: 10px; border-radius: 16px; overflow: auto; max-height: 52vh; background: var(--surface-soft); border: 1px solid var(--border); }
+.scan-zoom img { width: 100%; display: block; }
+.scan-side.open .scan-zoom { display: block; animation: riseIn .35s var(--ease) both; }
+.scan-side.open .scan-thumb { box-shadow: 0 0 0 3px rgba(var(--c-accent-rgb), .3); }
+@media (min-width: 992px) {
+  .scan-cek { grid-template-columns: 250px minmax(0, 1fr); align-items: start; }
+  .scan-side { position: sticky; top: 0; }
+  .scan-sum { flex-direction: column; align-items: flex-start; }
+  .scan-thumb { display: none; }
+  .scan-zoom { display: block; max-height: 60vh; }
+}
+.scan-warn { display: grid; gap: 8px; }
+.scan-warn .alert-soft { animation: riseIn .4s var(--ease) both; }
+.conf { display: inline-flex; align-items: center; gap: 3px; padding: 1px 8px; border-radius: 99px; font-size: 11px; font-weight: 800; line-height: 1.6; background: var(--surface-soft); color: var(--text-2); }
+.conf.ok { background: var(--bersama-bg); color: var(--bersama-fg); }
+.conf.warn { background: var(--warn-bg); color: var(--c-sunny-text); }
+.conf.bad { background: var(--danger-bg); color: var(--c-expense-text); }
+.amount-box.sc-ragu, .form-control.sc-ragu { border-color: var(--c-sunny) !important; box-shadow: 0 0 0 3px rgba(255,176,32,.16); }
+.scan-items { border-radius: 14px; border: 1px solid var(--border); background: var(--surface-soft); }
+.scan-items summary { display: flex; align-items: center; gap: 8px; padding: 10px 12px; cursor: pointer; font-size: 13px; font-weight: 800; color: var(--text-2); list-style: none; }
+.scan-items summary::-webkit-details-marker { display: none; }
+.scan-items .si-chev { transition: transform .2s var(--ease); }
+.scan-items[open] .si-chev { transform: rotate(180deg); }
+.si-body { padding: 0 12px 10px; max-height: 240px; overflow-y: auto; }
+.si-row { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; padding: 6px 0; border-top: 1px dashed var(--border); }
+.si-row > span:first-child { overflow-wrap: anywhere; }
+.si-row .amt { white-space: nowrap; font-weight: 800; }
+.si-row.si-sum { color: var(--text-2); font-weight: 700; }
+.si-row.si-sum:last-child { color: var(--text); font-weight: 800; }
+#scKat .pick { position: relative; }
+#scKat .pick .ai-dot { top: 4px; right: 4px; }
+.scan-check { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 16px; border: 1.5px solid var(--border); background: var(--surface); cursor: pointer; margin-bottom: 8px; transition: border-color .2s ease, background-color .2s ease, box-shadow .2s ease; }
+.scan-check .form-check-input { margin: 2px 0 0; flex: 0 0 auto; cursor: pointer; }
+.scan-check b { display: block; font-size: 14px; }
+.scan-check small { display: block; font-size: 12px; color: var(--text-2); font-weight: 700; }
+.scan-check.confirm { border-color: rgba(var(--c-accent-rgb), .45); background: rgba(var(--c-accent-rgb), .05); }
+.scan-check.confirm.on { border-color: var(--c-primary); background: rgba(var(--c-primary-rgb), .07); box-shadow: 0 0 0 3px rgba(var(--c-primary-rgb), .12); }
+.scan-check.shake { animation: shake .4s ease; border-color: var(--c-expense); }
+@media (max-width: 575.98px) {
+  #scFoot .btn-x { flex: 1 1 0; min-width: 0; padding-inline: 10px; }
+}
+
+/* 18f. Jembatan tema untuk komponen Pengaturan AI (js/ai-setup.js) — ikut mode terang/gelap */
+body .ais {
+  --ais-card: var(--surface); --ais-sub: var(--surface-soft); --ais-ink: var(--text); --ais-mut: var(--text-2); --ais-line: var(--border);
+  --ais-acc: var(--c-primary); --ais-acc-soft: rgba(var(--c-primary-rgb), .16); --ais-ok: var(--c-income); --ais-ok-ink: var(--bersama-fg); --ais-ok-soft: var(--bersama-bg);
+  --ais-bad-ink: var(--c-expense-text); --ais-bad-soft: var(--danger-bg); --ais-warn-ink: var(--c-sunny-text); --ais-warn-soft: var(--warn-bg);
+  --ais-blue-ink: #0B6FA4; --ais-blue-soft: var(--info-bg); --ais-r: var(--r-card); --ais-sh: var(--shadow-1); --track: var(--border-strong);
+}
+[data-theme="dark"] body .ais { --ais-blue-ink: #7DD3FC; }
+body .ais .ais-btn, body .ais .ais-select, body .ais .ais-input { background-color: var(--surface); color: var(--text); }
+body .ais .ais-btn { transition: border-color .2s ease, background-color .2s ease, transform .18s var(--ease); }
+body .ais .ais-btn:active { transform: scale(.97); }
+body .ais .ais-btn:hover { border-color: var(--c-primary); }
+body .ais .ais-btn.gelap { background: linear-gradient(135deg, var(--c-primary), var(--c-primary-strong)); border-color: transparent; color: var(--c-on-primary); }
+body .ais .ais-btn.bahaya { background: var(--danger-bg); border-color: transparent; color: var(--c-expense-text); }
+body .ais .ais-chip.gelap { background: var(--text); color: var(--surface); }
+body .ais .ais-select:focus, body .ais .ais-input:focus { border-color: var(--c-primary); }
+body .ais .ais-select option, body .ais .ais-select optgroup { background: var(--surface); color: var(--text); }
+body .ais .ais-tautan { color: var(--c-primary-strong); }
+[data-theme="dark"] body .ais .ais-tautan { color: var(--bersama-fg); }
+.ais-lapis { z-index: 1990 !important; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.ais-modal { border: 1px solid var(--border); animation: riseIn .3s var(--ease) both; }
 
 /* ── 17. Kurangi gerakan (aksesibilitas + pengaturan) ────────────────────── */
 @media (prefers-reduced-motion: reduce) {

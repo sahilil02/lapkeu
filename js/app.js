@@ -110,7 +110,7 @@
   const defMutasi = () => ({ q: '', periode: 'bulan', dari: '', sampai: '', dompet: '', kategori: '', jenis: '', privasi: '', page: 1 });
   const S = {
     token: null, remember: false, me: null, users: [], dompet: [], kategori: [], transaksi: [], tabungan: [], mutasiTabungan: [], tagihan: [],
-    settings: {}, admin: null, page: 'beranda', pending: 0, mounted: {}, dirty: new Set(),
+    settings: {}, admin: null, ai: null, page: 'beranda', pending: 0, mounted: {}, dirty: new Set(),
     f: {
       mutasi: defMutasi(), analisis: { periode: 'bulan', scope: 'semua' }, tagTab: 'belum', tagSort: 'tempo', tabTab: 'semua', katTab: 'Keluar',
       laporan: { preset: 'bulan', dari: '', sampai: '', dompet: '', kategori: '', jenis: '', privasi: '' }, adminTab: 'pengguna'
@@ -200,6 +200,13 @@
   /** Panggil fungsi backend: POST { action, args } → { success, data, message, code }.
    *  Content-Type text/plain sengaja dipakai agar browser TIDAK mengirim preflight CORS (GAS tidak menjawabnya). */
   async function apiCall(fn, args) {
+    const res = await apiRaw(fn, args);
+    if (res.success) return res.data;
+    const err = new Error(res.message || 'Terjadi kesalahan.'); err.code = res.code;
+    throw err;
+  }
+  /** Sama dengan apiCall, tetapi mengembalikan amplop utuh { success, data, message, code } (dipakai modul AI). */
+  async function apiRaw(fn, args) {
     const url = assertUrl();
     const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), API_TIMEOUT_MS);
     let text;
@@ -214,10 +221,8 @@
     try { res = JSON.parse(text); } catch (e) { /* bukan JSON */ }
     if (!res) throw new Error('Respons server tidak valid. Pastikan Web App sudah di-deploy ulang dengan versi terbaru.');
     if (res.ms > 4000 && window.console) console.warn('[LAPKEU] lambat di server:', fn, res.ms + ' ms');
-    if (res.success) return res.data;
-    const err = new Error(res.message || 'Terjadi kesalahan.'); err.code = res.code;
-    if (res.code === 'AUTH') sessionExpired(res.message);
-    throw err;
+    if (!res.success && res.code === 'AUTH') sessionExpired(res.message);
+    return res;
   }
 
   // ── TURBO: penyimpanan beruntun digabung jadi SATU permintaan ke server ──
@@ -651,7 +656,8 @@
       ['bi-bag', '#FF7A59', '+ Pengeluaran', 'Jajan, Belanja', 'data-action="trx" data-jenis="Keluar"', 'Keluar'],
       ['bi-arrow-left-right', '#38BDF8', 'Pindah Saldo', 'Antar Dompet', 'data-action="trx" data-jenis="Transfer"', 'Pindah'],
       ['bi-receipt', '#FFB020', 'Bayar Tagihan', nDue + ' Jatuh Tempo', 'data-go="tagihan"', 'Tagihan'],
-      ['bi-stars', '#7C5CFC', 'Setor Tabungan', 'Pos Impian', 'data-go="tabungan"', 'Tabung']
+      ['bi-stars', '#7C5CFC', 'Setor Tabungan', 'Pos Impian', 'data-go="tabungan"', 'Tabung'],
+      ['bi-upc-scan', '#7C5CFC', 'Scan Struk', 'Foto → isi otomatis', 'data-action="scan" data-jenis="Keluar"', 'Scan', 'qa-ai']   // v1.4
     ];
     const wallets = dompet.slice().sort((a, b) => saldoOf(b) - saldoOf(a)).map(d =>
       '<button type="button" class="wallet-card" data-action="dompet-mutasi" data-id="' + d.id + '"><div class="wc-top">' + tile(jenisIcon(d.jenis), d.warna, 'tile-sm') +
@@ -675,7 +681,7 @@
       '<button type="button" class="glass" data-action="trx" data-jenis="Keluar"><span class="g-ico"><i class="bi bi-arrow-up-right"></i></span><span class="min-w-0"><small>Pengeluaran Bulan Ini</small><b class="amt" data-count="' + cur.keluar + '" data-fmt="rp" data-key="heroOut">' + rp(cur.keluar) + '</b></span><i class="bi bi-dash-circle ms-auto"></i></button></div>' +
       '<div class="hero-mascot" aria-hidden="true"><svg class="koin koin-lg koin-wave"><use href="#koin"/></svg><svg class="sparkle" style="top:-6px;right:-4px;width:22px;height:22px"><use href="#sparkle"/></svg><svg class="sparkle" style="bottom:4px;left:-10px;width:14px;height:14px;animation-delay:1s"><use href="#sparkle"/></svg></div></div>' +
 
-      '<div class="qa-grid mb-4">' + qa.map(q => '<button type="button" class="qa" ' + q[4] + '><span class="qa-ico" style="background:' + tint(q[1], 0.15) + ';color:' + ink(q[1]) + '"><i class="bi ' + q[0] + '"></i></span><b><span class="lbl-short">' + q[5] + '</span><span class="lbl-long">' + q[2] + '</span></b><small>' + q[3] + '</small></button>').join('') + '</div>' +
+      '<div class="qa-grid mb-4" style="--qa-n:' + qa.length + '">' + qa.map(q => '<button type="button" class="qa' + (q[6] ? ' ' + q[6] : '') + '" ' + q[4] + '><span class="qa-ico" style="background:' + tint(q[1], 0.15) + ';color:' + ink(q[1]) + '"><i class="bi ' + q[0] + '"></i>' + (q[6] ? '<em class="ai-dot">AI</em>' : '') + '</span><b><span class="lbl-short">' + q[5] + '</span><span class="lbl-long">' + q[2] + '</span></b><small>' + q[3] + '</small></button>').join('') + '</div>' +
 
       '<div class="d-flex justify-content-between align-items-center mb-2"><h3 class="section-title"><i class="bi bi-wallet2"></i>Dompet &amp; Rekening Aktif</h3><button type="button" class="link-x" data-go="dompet">Kelola Semua <i class="bi bi-chevron-right"></i></button></div>' +
       '<div class="scroll-x mb-3">' + wallets + '<button type="button" class="wallet-card add" data-action="dompet-new"><span><i class="bi bi-plus-circle fs-3"></i><b class="d-block mt-1">+ Dompet Baru</b><small class="text-2">E-wallet / Bank</small></span></button></div>' +
@@ -1320,7 +1326,7 @@
     if (!isAdmin()) { el.innerHTML = ''; return; }
     if (first || !$('#adBody', el)) {
       el.innerHTML = pageHead({ icon: 'bi-shield-lock', title: 'Admin Panel', chip: '<span class="pill pill-grape"><i class="bi bi-stars"></i>Super Admin</span>', sub: 'Kelola akun, akses data privat (wajib PIN pemilik), log akses, logo & warna global.' }) +
-        '<div class="seg mb-3" id="adTabs"><button type="button" data-v="pengguna"><i class="bi bi-people"></i>Pengguna</button><button type="button" data-v="berbagi"><i class="bi bi-diagram-3"></i>Berbagi</button><button type="button" data-v="privat"><i class="bi bi-lock"></i>Akses Privat</button><button type="button" data-v="log"><i class="bi bi-journal-text"></i>Log Akses</button><button type="button" data-v="tampilan"><i class="bi bi-palette"></i>Tampilan Global</button><button type="button" data-v="sistem"><i class="bi bi-cpu"></i>Sistem</button></div><div id="adBody"></div>';
+        '<div class="seg mb-3" id="adTabs"><button type="button" data-v="pengguna"><i class="bi bi-people"></i>Pengguna</button><button type="button" data-v="berbagi"><i class="bi bi-diagram-3"></i>Berbagi</button><button type="button" data-v="privat"><i class="bi bi-lock"></i>Akses Privat</button><button type="button" data-v="log"><i class="bi bi-journal-text"></i>Log Akses</button><button type="button" data-v="tampilan"><i class="bi bi-palette"></i>Tampilan Global</button><button type="button" data-v="ai"><i class="bi bi-stars"></i>AI Scan</button><button type="button" data-v="sistem"><i class="bi bi-cpu"></i>Sistem</button></div><div id="adBody"></div>';
       segBind($('#adTabs', el), v => { if (adminPreview && v !== 'tampilan') { adminPreview = null; applyTheme(); } S.f.adminTab = v; renderAdminTab(); });
     }
     segSet($('#adTabs', el), S.f.adminTab);
@@ -1329,7 +1335,9 @@
   function updAdminLists() { if (['pengguna', 'log'].indexOf(S.f.adminTab) >= 0) renderAdminTab(); }
   function renderAdminTab() {
     const body = $('#adBody'); if (!body || !S.admin) return;
-    const tab = S.f.adminTab, A = S.admin;
+    const tab = S.f.adminTab, A = S.admin, prevTab = body.dataset.tab;
+    body.dataset.tab = tab;
+    if (tab === 'ai') { renderAdminAi(body, prevTab === 'ai'); return; }   // v1.4
     if (tab === 'pengguna') {
       body.innerHTML = '<div class="card-x"><div class="card-head"><div><h3 class="card-title">Akun Pengguna</h3><p class="card-sub">Tidak ada registrasi terbuka — hanya Super Admin yang membuat akun.</p></div><button type="button" class="btn-x btn-primary-x" data-action="user-new"><i class="bi bi-person-plus"></i>Buat Akun</button></div>' +
         '<div class="tbl-wrap"><table class="tbl" style="min-width:720px"><thead><tr><th>Pengguna</th><th>Peran</th><th>Status</th><th>PIN</th><th>Dibuat</th><th class="text-end">Aksi</th></tr></thead><tbody>' +
@@ -1402,6 +1410,34 @@
         try { const r = await api('adminKirimPengingat', S.token); $('#sysMailRes', body).textContent = r.terkirim + ' email terkirim ke ' + r.penerima + ' penerima (' + r.tagihan + ' tagihan, hari: H-' + (r.hari || []).join(', H-') + ').'; toast('Pengingat diproses.', 'success'); } catch (err) { toast(err.message, 'danger'); }
       }));
     }
+  }
+  // ── Admin: penyedia AI untuk scan struk (v1.4 · skill setup-ai-api) ────
+  // Kunci API dikirim sekali ke server → Script Properties. Balasan hanya versi tersamar.
+  const AI_IKON = { naik: 'bi-arrow-up', turun: 'bi-arrow-down', uji: 'bi-lightning-charge', ubah: 'bi-pencil', hapus: 'bi-trash3', tambah: 'bi-plus-lg', muat: 'bi-arrow-clockwise', tautan: 'bi-box-arrow-up-right', info: 'bi-info-circle' };
+  const aiApi = (aksi, data) => apiRaw(aksi, [S.token, data || {}]).catch(e => ({ success: false, data: null, message: e.message }));
+  const aiPillHtml = () => S.ai && S.ai.siap ? '<i class="bi bi-check2-circle"></i>Scan aktif · ' + S.ai.penyedia + ' penyedia' : '<i class="bi bi-hourglass"></i>Belum aktif';
+  const cekStatusAi = debounce(async () => {
+    const r = await aiApi('ai.list', {});
+    if (!r.success || !Array.isArray(r.data)) return;
+    const n = r.data.filter(p => p.aktif && p.punyaKunci).length;
+    S.ai = { siap: n > 0, penyedia: n };
+    const pill = $('#aiSiapPill'); if (pill) { pill.className = 'pill ' + (n ? 'pill-ok' : 'pill-warn'); pill.innerHTML = aiPillHtml(); }
+  }, 700);
+  function renderAdminAi(body, sudah) {
+    if (sudah && $('#aiPanel', body)) return;            // jangan muat ulang panel saat data lain diperbarui
+    body.innerHTML = '<div class="card-x mb-3"><div class="card-head flex-wrap gap-2"><div class="min-w-0"><h3 class="card-title">' + tile('bi-stars', '#7C5CFC') + 'Penyedia AI untuk Scan Struk</h3>' +
+      '<p class="card-sub">Isi minimal satu kunci API, lalu tekan <b>Uji</b>. Pilihan gratis: Google Gemini atau Groq. Penyedia teratas dicoba lebih dulu; bila gagal atau kuota habis, otomatis pindah ke berikutnya.</p></div>' +
+      '<span class="pill ' + (S.ai && S.ai.siap ? 'pill-ok' : 'pill-warn') + '" id="aiSiapPill">' + aiPillHtml() + '</span></div>' +
+      '<div class="alert-soft info"><i class="bi bi-shield-lock"></i><span>Kunci API disimpan di Script Properties server (bukan di Sheets atau browser) dan hanya tampil tersamar. Paket gratis penyedia AI bisa memakai data untuk pelatihan model, jadi cek kebijakan data masing-masing.</span></div></div>' +
+      '<div id="aiPanel"></div>';
+    const panel = $('#aiPanel', body);
+    if (!window.AiSetup) { panel.innerHTML = '<div class="alert-soft"><i class="bi bi-exclamation-triangle"></i><span>Berkas <b>js/ai-setup.js</b> belum termuat. Pastikan file itu ikut diunggah ke GitHub, lalu muat ulang halaman (Ctrl+Shift+R).</span></div>'; return; }
+    window.AiSetup.pasang(panel, {
+      api: aiApi,
+      toast: (m, j) => toast(m, { ok: 'success', bad: 'danger', warn: 'warning' }[j] || 'info', j === 'bad' ? 6000 : 3200),
+      ikon: n => '<i class="bi ' + (AI_IKON[n] || 'bi-dot') + '"></i>',
+      saatBerubah: cekStatusAi
+    });
   }
   // ── Admin: berbagi data antar akun (grup) ──────────────────────────────
   let grupEdit = null;
@@ -1524,6 +1560,7 @@
     segSet($('#trxSeg'), j);
     const tr = j === 'Transfer';
     $('#trxNormal').hidden = tr; $('#trxTransfer').hidden = !tr; $('#trxFileWrap').hidden = tr;
+    const sc = $('#trxScan'); if (sc) sc.hidden = tr || TF.mode === 'edit';   // v1.4: pintasan scan struk AI
     if (!tr) {
       const k = idx.kategori.get(TF.kategoriId);
       if (!k || k.jenis !== j) TF.kategoriId = pref['lastKat' + j] && idx.kategori.has(pref['lastKat' + j]) ? pref['lastKat' + j] : '';
@@ -1558,7 +1595,7 @@
     $('#mTrxTitle').textContent = 'Catat Transaksi';
     $('#trxNominal').value = preset.nominal ? fmtNum(preset.nominal) : '';
     $('#trxCatatan').value = preset.catatan || '';
-    $('#trxTanggal').value = toInputDT(nowLocal());
+    $('#trxTanggal').value = toInputDT(preset.tanggal || nowLocal());
     $$('#trxSeg button').forEach(b => { b.disabled = false; });
     $('#trxSaveMore').hidden = false;
     clearTrxErrors();
@@ -1566,7 +1603,7 @@
     setTrxJenis(jenis || 'Keluar');
     const d = idx.dompet.get(TF.dompetId);
     setTrxPriv(d && d.privasi === 'Privat' ? 'Privat' : (S.me.privasiDefault || 'Privat'));
-    setTrxFile(null);
+    setTrxFile(preset.file || null);              // v1.4: foto dari scan struk ikut terlampir
     fillCatatanList();
     showModal('mTrx');
   }
@@ -1650,21 +1687,95 @@
   function fileB64(file) {
     return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = () => rej(new Error('Gagal membaca file.')); r.readAsDataURL(file); });
   }
+  // ── v1.4 · Kompres FOTO STRUK: kecil untuk Drive, tetap tajam untuk dibaca ──
+  // 1) Resolusi dibatasi per megapiksel (bukan sisi panjang saja) → struk panjang tetap lebar & terbaca.
+  // 2) Diperkecil bertahap (½ demi ½) dengan smoothing kualitas tinggi → huruf tipis tidak pecah/bergerigi.
+  // 3) Penajaman ringan HANYA bila foto benar-benar diperkecil (mengembalikan ketegasan huruf).
+  // 4) Kualitas JPEG disetel otomatis menuju ±600 KB; tidak pernah di bawah 0,72 (mulai muncul noda di huruf).
+  const FOTO_STRUK = { maxPanjang: 2400, maxPendek: 1600, maxPiksel: 2.6e6, target: 600 * 1024, batas: 1200 * 1024, qAwal: 0.86, qMin: 0.72, tajam: 0.15 };
+  function muatGambar(url) {
+    return new Promise((res, rej) => {
+      const i = new Image();
+      i.onload = () => res(i);
+      i.onerror = () => rej(new Error('Foto tidak dapat dibaca. Gunakan format JPG atau PNG.'));
+      i.src = url;
+    });
+  }
+  /** Ukuran akhir: tidak pernah diperbesar; dibatasi sisi panjang, sisi pendek, dan jumlah piksel. */
+  function ukuranStruk(w, h) {
+    const F = FOTO_STRUK, pj = Math.max(w, h), pd = Math.min(w, h);
+    const s = Math.min(1, F.maxPanjang / pj, F.maxPendek / pd, Math.sqrt(F.maxPiksel / (w * h)));
+    return { w: Math.max(1, Math.round(w * s)), h: Math.max(1, Math.round(h * s)), skala: s };
+  }
+  /** Perkecil bertahap ½ demi ½ lalu satu langkah akhir — jauh lebih halus daripada sekali drawImage. */
+  function skalaHalus(src, sw, sh, W, H) {
+    while (sw / 2 >= W && sh / 2 >= H) {
+      const nw = Math.round(sw / 2), nh = Math.round(sh / 2), t = document.createElement('canvas');
+      t.width = nw; t.height = nh;
+      const tc = t.getContext('2d'); tc.imageSmoothingEnabled = true; tc.imageSmoothingQuality = 'high';
+      tc.drawImage(src, 0, 0, nw, nh); src = t; sw = nw; sh = nh;
+    }
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);          // PNG transparan → latar putih
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(src, 0, 0, W, H);
+    return c;
+  }
+  /** Penajaman ringan 3×3 (pusat 1+4k, tetangga −k). Gagal (mis. memori HP) → foto tetap dipakai tanpa penajaman. */
+  function tajamkan(c, k) {
+    try {
+      const w = c.width, h = c.height, ctx = c.getContext('2d'), im = ctx.getImageData(0, 0, w, h), s = im.data;
+      const o = new Uint8ClampedArray(s), row = w * 4, p = 1 + 4 * k;
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1, i = y * row + 4; x < w - 1; x++, i += 4) {
+          o[i] = p * s[i] - k * (s[i - 4] + s[i + 4] + s[i - row] + s[i + row]);
+          o[i + 1] = p * s[i + 1] - k * (s[i - 3] + s[i + 5] + s[i + 1 - row] + s[i + 1 + row]);
+          o[i + 2] = p * s[i + 2] - k * (s[i - 2] + s[i + 6] + s[i + 2 - row] + s[i + 2 + row]);
+        }
+      }
+      ctx.putImageData(new ImageData(o, w, h), 0, 0);
+    } catch (e) { /* lewati penajaman */ }
+  }
+  function kanvasKeBlob(c, q) {
+    return new Promise(res => {
+      const lewatDataUrl = () => { const d = c.toDataURL('image/jpeg', q), b = atob(d.split(',')[1]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); res(new Blob([u], { type: 'image/jpeg' })); };
+      if (c.toBlob) c.toBlob(b => (b ? res(b) : lewatDataUrl()), 'image/jpeg', q); else lewatDataUrl();
+    });
+  }
+  function blobKeDataUrl(b) {
+    return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(new Error('Gagal membaca foto.')); r.readAsDataURL(b); });
+  }
+  /** File gambar → { mime, data(base64), name, size, preview, lebar, tinggi, asli, kualitas }. */
+  async function kompresStruk(file, nama) {
+    const F = FOTO_STRUK, url = URL.createObjectURL(file);
+    let c, u;
+    try {
+      const img = await muatGambar(url);
+      const w0 = img.naturalWidth || img.width, h0 = img.naturalHeight || img.height;
+      if (!w0 || !h0) throw new Error('Foto tidak dapat dibaca.');
+      u = ukuranStruk(w0, h0);
+      c = skalaHalus(img, w0, h0, u.w, u.h);
+    } finally { URL.revokeObjectURL(url); }
+    if (u.skala < 0.67) tajamkan(c, F.tajam);                  // diperkecil ≥ 1,5× → huruf dipertegas
+    let q = F.qAwal, blob = await kanvasKeBlob(c, q);
+    while (blob.size > F.target && q > F.qMin + 1e-6) { q = Math.max(F.qMin, Math.round((q - 0.04) * 100) / 100); blob = await kanvasKeBlob(c, q); }
+    for (let n = 0; blob.size > F.batas && n < 4; n++) {        // sangat ramai detail → perkecil 15% lagi
+      c = skalaHalus(c, c.width, c.height, Math.round(c.width * 0.85), Math.round(c.height * 0.85));
+      blob = await kanvasKeBlob(c, q);
+    }
+    // Foto JPG asli yang sudah kecil & tidak perlu diperkecil → pakai aslinya (tanpa kompres ulang)
+    if (file.type === 'image/jpeg' && u.skala === 1 && file.size <= blob.size) blob = file;
+    const preview = await blobKeDataUrl(blob);
+    return { mime: 'image/jpeg', data: preview.split(',')[1], name: nama, size: blob.size, preview: preview, lebar: c.width, tinggi: c.height, asli: file.size, kualitas: blob === file ? 1 : q };
+  }
+
   async function prepFile(file) {
     const ok = ['image/jpeg', 'image/png', 'application/pdf'];
     if (ok.indexOf(file.type) < 0) throw new Error('Format harus JPG, PNG, atau PDF.');
     if (file.size > 5 * 1024 * 1024) throw new Error('Ukuran file maksimal 5 MB.');
     if (file.type === 'application/pdf') return { mime: file.type, data: await fileB64(file), name: file.name, size: file.size, preview: null };
-    const url = URL.createObjectURL(file);
-    try {
-      const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Gambar tidak dapat dibaca.')); i.src = url; });
-      const max = 1600, sc = Math.min(1, max / Math.max(img.width, img.height));
-      const c = document.createElement('canvas'); c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
-      const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height);
-      const dataUrl = c.toDataURL('image/jpeg', 0.82), data = dataUrl.split(',')[1], size = Math.round(data.length * 0.75);
-      if (size >= file.size && file.type === 'image/jpeg') return { mime: file.type, data: await fileB64(file), name: file.name, size: file.size, preview: dataUrl };
-      return { mime: 'image/jpeg', data: data, name: file.name.replace(/\.\w+$/, '') + '.jpg', size: size, preview: dataUrl };
-    } finally { URL.revokeObjectURL(url); }
+    return kompresStruk(file, file.name.replace(/\.\w+$/, '') + '.jpg');
   }
   async function handleTrxFile(file) {
     if (!file) return;
@@ -1729,6 +1840,296 @@
     } catch (e) {
       body.innerHTML = empty('Bukti tidak dapat dimuat', esc(e.message));
     }
+  }
+
+  // ════════════════════════════════════════════════════════════════════════
+  //  16b. SCAN STRUK DENGAN AI (v1.4)
+  //  Alur: foto → dikompres di perangkat → AI membaca di server (failover antarpenyedia)
+  //  → VALIDASI oleh pengguna (nominal, tanggal, kategori, dompet, duplikat, centang
+  //  konfirmasi) → disimpan lewat simpanTransaksi yang sama dengan form biasa.
+  //  Hasil AI hanya saran: tidak ada data tersimpan sebelum pengguna menekan Simpan.
+  // ════════════════════════════════════════════════════════════════════════
+  const SC = { seq: 0, step: 'pilih', jenis: 'Keluar', jenisAktif: 'Keluar', foto: null, hasil: null, kategoriId: '', aiKat: '', dompetId: '', privasi: 'Privat', privTouched: false };
+  const SC_LANGKAH = { 1: ['Menyiapkan foto…', 'Mengompres agar cepat terkirim'], 2: ['Mengirim ke AI…', 'Biasanya 3–10 detik'], 3: ['Membaca nominal & tanggal…', 'Mencari TOTAL di struk'], 4: ['Mencocokkan kategori…', 'Hampir selesai'] };
+
+  function openScan(jenis) {
+    if (!S.me) return;
+    if (!activeDompet().length) { toast('Buat dompet terlebih dahulu.', 'info'); openDompet(); return; }
+    SC.seq++; SC.foto = null; SC.hasil = null;
+    SC.jenis = jenis === 'Masuk' ? 'Masuk' : 'Keluar';
+    segSet($('#scJenisAwal'), SC.jenis);
+    const belum = $('#scBelum');
+    if (S.ai && S.ai.siap === false) {
+      belum.innerHTML = '<i class="bi bi-info-circle"></i><span>' + (isAdmin()
+        ? 'AI belum aktif. Isi kunci API dulu di Admin Panel → AI Scan. <button type="button" class="link-x" data-action="ai-setup">Buka pengaturan AI</button>'
+        : 'Scan struk belum diaktifkan Super Admin. Kamu tetap bisa mencoba, atau pilih Isi Manual.') + '</span>';
+      belum.hidden = false;
+    } else belum.hidden = true;
+    scStep('pilih');
+    showModal('mScan');
+  }
+  function scStep(s) {
+    SC.step = s;
+    $$('#mScan [data-sc-step]').forEach(x => { x.hidden = x.dataset.scStep !== s; });
+    const f = $('#scFoot');
+    if (s === 'pilih') f.innerHTML = '<span class="small text-2 me-auto d-none d-sm-inline"><i class="bi bi-shield-check"></i> Hasil AI selalu kamu periksa sebelum disimpan</span><button type="button" class="btn-x btn-soft-x" data-sc="manual"><i class="bi bi-pencil-square"></i>Isi Manual</button>';
+    else if (s === 'baca') f.innerHTML = '<button type="button" class="btn-x btn-soft-x" data-sc="batal"><i class="bi bi-x-lg"></i>Batal</button>';
+    else if (s === 'gagal') f.innerHTML = '<button type="button" class="btn-x btn-ghost-x me-auto" data-sc="ulang"><i class="bi bi-camera"></i>Foto Lain</button><button type="button" class="btn-x btn-soft-x" data-sc="manual-foto"><i class="bi bi-pencil-square"></i>Isi Manual</button><button type="button" class="btn-x btn-primary-x" data-sc="ulang-kirim"><i class="bi bi-arrow-repeat"></i>Coba Lagi</button>';
+    else f.innerHTML = '<button type="button" class="btn-x btn-ghost-x me-auto" data-sc="ulang"><i class="bi bi-camera"></i>Foto Ulang</button><button type="button" class="btn-x btn-soft-x" data-sc="lengkap"><i class="bi bi-sliders"></i>Form Lengkap</button><button type="submit" class="btn-x btn-primary-x" id="scSimpan"><i class="bi bi-check2-circle"></i>Simpan</button>';
+    const body = $('#mScan .modal-body'); if (body) body.scrollTop = 0;
+  }
+  function scLangkah(n) {
+    $$('#scSteps li').forEach(li => {
+      const s = Number(li.dataset.s);
+      li.classList.toggle('done', s < n); li.classList.toggle('on', s === n);
+      li.firstElementChild.className = 'bi' + (s < n ? ' bi-check-lg' : '');
+    });
+    $('#scStatus').textContent = SC_LANGKAH[n][0]; $('#scStatusSub').textContent = SC_LANGKAH[n][1];
+  }
+
+  const ukuranTeks = b => b >= 1048576 ? (b / 1048576).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+  /** "Disimpan ke Drive · 1396×1862 px · 412 KB (asli 3,4 MB)" */
+  function infoFoto(f) {
+    if (!f) return 'Tersimpan di Drive bersama transaksi';
+    return 'Disimpan ke Drive · ' + (f.lebar ? f.lebar + '×' + f.tinggi + ' px · ' : '') + ukuranTeks(f.size) + (f.asli && f.asli > f.size * 1.1 ? ' (asli ' + ukuranTeks(f.asli) + ')' : '');
+  }
+  /** Foto scan → kompres struk yang sama dengan lampiran biasa (dibaca AI DAN disimpan ke Drive sebagai bukti). */
+  async function prepScan(file) {
+    if (!file) throw new Error('Tidak ada foto.');
+    if (file.type && !/^image\//.test(file.type)) throw new Error('Pilih file gambar (JPG atau PNG). PDF bisa dilampirkan lewat Isi Manual.');
+    if (file.size > 25 * 1024 * 1024) throw new Error('Foto terlalu besar (maks 25 MB).');
+    return kompresStruk(file, 'struk-' + today() + '.jpg');
+  }
+  async function scanFoto(file) {
+    if (!file) return;
+    const my = ++SC.seq;
+    $('#scFotoBaca').removeAttribute('src');
+    scStep('baca'); scLangkah(1);
+    let foto;
+    try { foto = await prepScan(file); }
+    catch (e) { if (my === SC.seq) { scStep('pilih'); toast(e.message, 'warning', 5000); } return; }
+    if (my !== SC.seq) return;
+    SC.foto = foto;
+    kirimScan(my);
+  }
+  async function kirimScan(my) {
+    if (!SC.foto) { scStep('pilih'); return; }
+    my = my || ++SC.seq;
+    $('#scFotoBaca').src = SC.foto.preview;
+    scStep('baca'); scLangkah(2);
+    const tm = [
+      setTimeout(() => { if (my === SC.seq) scLangkah(3); }, 1600),
+      setTimeout(() => { if (my === SC.seq) scLangkah(4); }, 4500),
+      setTimeout(() => { if (my === SC.seq) $('#scStatusSub').textContent = 'Masih membaca… bila penyedia AI sibuk, sistem otomatis mencoba penyedia lain.'; }, 12000)
+    ];
+    try {
+      const h = await api('scanStruk', S.token, { mime: SC.foto.mime, data: SC.foto.data }, { jenis: SC.jenis });
+      if (my !== SC.seq) return;
+      SC.hasil = h || {};
+      isiValidasi(SC.hasil);
+      scStep('cek');
+    } catch (e) {
+      if (my !== SC.seq || e.code === 'AUTH') return;
+      scGagal(e);
+    } finally { tm.forEach(t => clearTimeout(t)); }
+  }
+  function scGagal(e) {
+    const k = e.code || '';
+    $('#scGagalJudul').textContent = k === 'AI_BELUM' ? 'Scan AI belum aktif' : k === 'RATE' ? 'Batas scan tercapai' : k === 'NOT_FOUND' ? 'Server belum mendukung scan' : 'Struk belum terbaca';
+    $('#scGagalPesan').textContent = k === 'NOT_FOUND' ? 'Backend masih versi lama. Super Admin perlu memasang AI.gs lalu deploy versi baru (lihat PANDUAN-UPDATE-v1.4).' : e.message;
+    $('#scGagalFoto').src = SC.foto ? SC.foto.preview : '';
+    $('#scGagalAdmin').hidden = !(k === 'AI_BELUM' && isAdmin());
+    scStep('gagal');
+  }
+
+  /** Label keyakinan AI per isian. */
+  function confChip(v, ada, tebakan) {
+    v = Number(v) || 0;
+    if (!ada) return '<span class="conf bad"><i class="bi bi-pencil"></i>isi manual</span>';
+    if (tebakan) return '<span class="conf warn"><i class="bi bi-magic"></i>tebakan</span>';
+    if (v >= 0.85) return '<span class="conf ok"><i class="bi bi-check2"></i>yakin ' + Math.round(v * 100) + '%</span>';
+    if (v >= 0.6 || v === 0) return '<span class="conf warn"><i class="bi bi-eye"></i>cek lagi</span>';
+    return '<span class="conf bad"><i class="bi bi-exclamation-lg"></i>ragu</span>';
+  }
+  const raguAI = (v, ada) => !ada || !(Number(v) >= 0.85);
+  /** Tebak dompet dari metode bayar di struk (mis. "Debit BCA" → dompet bernama BCA, "Tunai" → dompet Cash). */
+  function tebakDompet(metode) {
+    const m = String(metode || '').toLowerCase(), ds = activeDompet();
+    if (!m || !ds.length) return '';
+    if (/tunai|cash|\bkas\b/.test(m)) { const d = ds.find(x => x.jenis === 'Cash'); if (d) return d.id; }
+    const kata = m.split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !/^(debit|kredit|credit|kartu|card|transfer|bank|bayar|via|qris|edc|mobile|banking)$/.test(w));
+    const d = kata.length ? ds.find(x => kata.some(w => String(x.nama).toLowerCase().indexOf(w) > -1)) : null;
+    return d ? d.id : '';
+  }
+  function isiValidasi(h) {
+    const ky = h.keyakinan || {};
+    SC.jenisAktif = h.jenis === 'Masuk' ? 'Masuk' : 'Keluar';
+    const k = idx.kategori.get(h.kategoriId);
+    SC.kategoriId = SC.aiKat = k && k.jenis === SC.jenisAktif && k.status !== 'Nonaktif' ? k.id : '';
+    const dTebak = tebakDompet(h.metodeBayar);
+    SC.dompetId = dTebak || (idx.dompet.has(pref.lastDompet) && idx.dompet.get(pref.lastDompet).status !== 'Arsip' ? pref.lastDompet : activeDompet()[0].id);
+    SC.privTouched = false;
+    // Ringkasan + foto untuk dicocokkan
+    const foto = SC.foto ? SC.foto.preview : '';
+    $('#scFotoCek').src = foto; $('#scFotoZoom').src = foto;
+    $('#scSide').classList.remove('open'); $('#scThumb').setAttribute('aria-expanded', 'false');
+    const ai = h.ai || {};
+    $('#scChips').innerHTML = '<span class="pill pill-grape"><i class="bi bi-stars"></i>' + esc(ai.penyedia || 'AI') + (ai.ms ? ' · ' + (ai.ms / 1000).toFixed(1).replace('.', ',') + ' dtk' : '') + '</span>' +
+      (h.jenisDokumen ? '<span class="pill">' + esc(h.jenisDokumen) + '</span>' : '') +
+      (h.mataUang && h.mataUang !== 'IDR' && h.mataUang !== 'RP' ? '<span class="pill pill-warn">' + esc(h.mataUang) + '</span>' : '');
+    $('#scMerchant').textContent = h.merchant || (h.bukanStruk ? 'Bukan struk?' : 'Nama toko tidak terbaca');
+    $('#scMeta').textContent = [h.tanggal ? fmtTgl(h.tanggal) + (h.jam ? ', ' + h.jam : '') : '', h.metodeBayar].filter(Boolean).join(' · ') || 'Periksa data di bawah';
+    // Isian (semua bisa diubah)
+    segSet($('#scJenis'), SC.jenisAktif);
+    $('#scNominal').value = h.total ? fmtNum(h.total) : '';
+    const jam = h.jam || (h.tanggal === today() ? nowLocal().slice(11, 16) : '12:00');
+    $('#scTanggal').value = toInputDT(h.tanggal ? h.tanggal + ' ' + jam : nowLocal());
+    $('#scCatatan').value = h.catatan || '';
+    $('#scConfTotal').innerHTML = confChip(ky.total, !!h.total);
+    $('#scConfTgl').innerHTML = confChip(ky.tanggal, !!h.tanggal);
+    $('#scConfToko').innerHTML = confChip(ky.merchant, !!h.merchant);
+    $('#scConfKat').innerHTML = confChip(ky.kategori, !!SC.kategoriId, SC.kategoriId && ky.kategori === 0.5);
+    $('#scNominalBox').classList.toggle('sc-ragu', raguAI(ky.total, !!h.total));
+    $('#scTanggal').classList.toggle('sc-ragu', raguAI(ky.tanggal, !!h.tanggal));
+    $('#scCatatan').classList.toggle('sc-ragu', raguAI(ky.merchant, !!h.merchant));
+    // Rincian item
+    const it = Array.isArray(h.item) ? h.item : [];
+    $('#scItems').hidden = !it.length; $('#scItems').open = false;
+    if (it.length) {
+      $('#scItemsJudul').textContent = it.length + ' item terbaca';
+      $('#scItemsTotal').textContent = rp(it.reduce((a, x) => a + (Number(x.harga) || 0), 0));
+      $('#scItemsBody').innerHTML = it.map(x => '<div class="si-row"><span class="min-w-0">' + (Number(x.qty) !== 1 ? '<b>' + esc(String(x.qty).replace('.', ',')) + '×</b> ' : '') + esc(x.nama || '—') + '</span><span class="amt">' + rp(x.harga) + '</span></div>').join('') +
+        [['Subtotal', h.subtotal], ['Pajak / layanan', h.pajak], ['Biaya lain', h.biayaLain], ['Diskon', h.diskon ? -h.diskon : 0], ['Total di struk', h.total]].filter(x => x[1])
+          .map(x => '<div class="si-row si-sum"><span>' + x[0] + '</span><span class="amt">' + rp(x[1]) + '</span></div>').join('');
+    }
+    renderScKat(); renderScDompet();
+    const d = idx.dompet.get(SC.dompetId);
+    setScPriv(d && d.privasi === 'Privat' ? 'Privat' : (S.me.privasiDefault || 'Privat'));
+    $('#scDompetHint').textContent = h.metodeBayar ? 'Metode bayar di struk: ' + h.metodeBayar + (dTebak ? ' → dompet dipilih otomatis, periksa kembali.' : ' → pilih dompet yang sesuai.') : '';
+    $('#scLampir').checked = true; $('#scSetuju').checked = false; $('#scSetujuBox').classList.remove('on', 'shake');
+    $('#scLampirInfo').textContent = infoFoto(SC.foto);
+    ['#scNominalErr', '#scKatErr', '#scDompetErr'].forEach(s => { $(s).hidden = true; });
+    renderScWarn();
+  }
+  function renderScKat() {
+    const u = katUsage(SC.jenisAktif);
+    const list = S.kategori.filter(k => k.jenis === SC.jenisAktif && (k.status !== 'Nonaktif' || k.id === SC.kategoriId))
+      .sort((a, b) => (b.id === SC.aiKat) - (a.id === SC.aiKat) || (u[b.id] || 0) - (u[a.id] || 0) || (Number(a.urutan) || 999) - (Number(b.urutan) || 999));
+    $('#scKat').innerHTML = list.map(k => '<button type="button" class="pick ' + (k.id === SC.kategoriId ? 'active' : '') + '" data-id="' + esc(k.id) + '" role="radio" aria-checked="' + (k.id === SC.kategoriId) + '">' + (k.id === SC.aiKat ? '<em class="ai-dot">AI</em>' : '') + katTile(k) + '<span>' + esc(k.nama) + '</span></button>').join('');
+  }
+  function renderScDompet() {
+    const list = activeDompet().slice().sort((a, b) => (b.id === SC.dompetId) - (a.id === SC.dompetId) || (b.id === pref.lastDompet) - (a.id === pref.lastDompet));
+    $('#scDompet').innerHTML = list.map(d => '<button type="button" class="' + (d.id === SC.dompetId ? 'active' : '') + '" data-id="' + d.id + '" role="radio" aria-checked="' + (d.id === SC.dompetId) + '">' + tile(jenisIcon(d.jenis), d.warna, 'tile-sm') + '<span>' + esc(d.nama) + (d.privasi === 'Privat' ? ' <i class="bi bi-lock-fill text-2"></i>' : '') + '<small class="amt">' + rp(saldoOf(d)) + '</small></span></button>').join('');
+  }
+  function setScPriv(p) { SC.privasi = p; segSet($('#scPriv'), p); }
+  /** Validasi langsung: peringatan AI + cek duplikat & saldo (dihitung ulang saat isian berubah). */
+  function renderScWarn() {
+    const h = SC.hasil || {}, nominal = parseNom($('#scNominal').value), tgl = $('#scTanggal').value.slice(0, 10);
+    const w = (h.peringatan || []).filter(x => !(x.kode === 'TOTAL_KOSONG' && nominal) && !(x.kode === 'KATEGORI_KOSONG' && SC.kategoriId));
+    if (nominal && /^\d{4}-\d{2}-\d{2}$/.test(tgl)) {
+      const dup = S.transaksi.find(t => isMine(t) && isFlow(t) && t.jenis === SC.jenisAktif && Number(t.nominal) === nominal && Math.abs(daysBetween(String(t.tanggal).slice(0, 10), tgl)) <= 1);
+      if (dup) w.unshift({ tingkat: 'warn', pesan: 'Mirip transaksi yang sudah ada: ' + (dup.catatan || kat(dup.kategoriId).nama) + ' · ' + rp(dup.nominal) + ' · ' + fmtTgl(dup.tanggal) + '. Pastikan struk ini belum pernah dicatat.' });
+    }
+    const d = idx.dompet.get(SC.dompetId);
+    if (d && SC.jenisAktif === 'Keluar' && nominal > 0 && saldoOf(d) >= 0 && nominal > saldoOf(d)) w.push({ tingkat: 'info', pesan: 'Saldo ' + d.nama + ' (' + rp(saldoOf(d)) + ') lebih kecil dari nominal. Pastikan dompetnya benar.' });
+    $('#scWarn').innerHTML = w.length
+      ? w.map(x => '<div class="alert-soft ' + (x.tingkat === 'info' ? 'info' : '') + '"><i class="bi ' + (x.tingkat === 'info' ? 'bi-info-circle' : 'bi-exclamation-triangle') + '"></i><span>' + esc(x.pesan) + '</span></div>').join('')
+      : '<div class="alert-soft ok"><i class="bi bi-check2-circle"></i><span>Data terbaca jelas. Tetap cocokkan sekilas dengan foto struk sebelum menyimpan.</span></div>';
+  }
+  function submitScan() {
+    if (SC.step !== 'cek') return;
+    ['#scNominalErr', '#scKatErr', '#scDompetErr'].forEach(s => { $(s).hidden = true; });
+    const nominal = parseNom($('#scNominal').value), tanggal = $('#scTanggal').value.replace('T', ' ').slice(0, 16), catatan = $('#scCatatan').value.trim();
+    let bad = false, first = null;
+    const tandai = (sel, el) => { $(sel).hidden = false; bad = true; if (!first) first = el; };
+    if (!nominal) tandai('#scNominalErr', $('#scNominal'));
+    if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(tanggal)) { toast('Tanggal tidak valid.', 'warning'); bad = true; if (!first) first = $('#scTanggal'); }
+    const k = idx.kategori.get(SC.kategoriId);
+    if (!k || k.jenis !== SC.jenisAktif) tandai('#scKatErr', $('#scKat'));
+    const d = idx.dompet.get(SC.dompetId);
+    if (!d || d.status === 'Arsip') tandai('#scDompetErr', $('#scDompet'));
+    if (!bad && !$('#scSetuju').checked) {
+      const box = $('#scSetujuBox'); box.classList.remove('shake'); void box.offsetWidth; box.classList.add('shake');
+      toast('Cocokkan data dengan struk, lalu centang konfirmasi.', 'warning'); bad = true; first = box;
+    }
+    if (bad) { if (first && first.scrollIntoView) first.scrollIntoView({ behavior: motionOK() ? 'smooth' : 'auto', block: 'center' }); return; }
+    const jenis = SC.jenisAktif, id = uuid();
+    const file = $('#scLampir').checked && SC.foto ? { mime: SC.foto.mime, data: SC.foto.data, name: SC.foto.name } : null;
+    const obj = { id: id, tanggal: tanggal, dompetId: SC.dompetId, kategoriId: SC.kategoriId, jenis: jenis, nominal: nominal, catatan: catatan, privasi: SC.privasi,
+      pemilik: S.me.id, dibuatOleh: S.me.id, tanggalInput: nowFull(), refId: '', struk: file ? 'img' : '', _pending: true };
+    const payload = { id: id, tanggal: tanggal, dompetId: SC.dompetId, kategoriId: SC.kategoriId, jenis: jenis, nominal: nominal, catatan: catatan, privasi: SC.privasi, hapusStruk: false };
+    if (file) { localStruk.set(id, file); strukCache.delete(id); }
+    pref.lastDompet = SC.dompetId; pref['lastKat' + jenis] = SC.kategoriId; savePref();
+    SC.seq++;
+    modal('mScan').hide();
+    mutate({
+      apply: () => [upsert('transaksi', obj)], ok: (jenis === 'Masuk' ? 'Pemasukan ' : 'Pengeluaran ') + rp(nominal) + ' dari struk dicatat',
+      call: () => api('simpanTransaksi', S.token, payload, file),
+      done: res => putServer('transaksi', res),
+      undo: () => { if (file) localStruk.delete(id); }
+    });
+  }
+  /** Pindah ke form transaksi biasa dengan isian hasil scan (untuk transaksi yang perlu diatur lebih lanjut). */
+  function scKeFormLengkap() {
+    const tanggal = $('#scTanggal').value.replace('T', ' ').slice(0, 16);
+    SC.seq++;
+    openTrx(SC.jenisAktif, { nominal: parseNom($('#scNominal').value), catatan: $('#scCatatan').value.trim(), kategoriId: SC.kategoriId, dompetId: SC.dompetId,
+      tanggal: /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(tanggal) ? tanggal : '', file: $('#scLampir').checked ? SC.foto : null });
+  }
+  function bindScan() {
+    const m = $('#mScan'); if (!m) return;
+    segBind($('#scJenisAwal'), v => { SC.jenis = v; });
+    $('#scKamera').addEventListener('click', () => $('#scFileKamera').click());
+    $('#scGaleri').addEventListener('click', () => $('#scFileGaleri').click());
+    ['#scFileKamera', '#scFileGaleri'].forEach(s => $(s).addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; scanFoto(f); }));
+    const hero = $('#scHero');
+    ['dragover', 'dragenter'].forEach(ev => hero.addEventListener(ev, e => { e.preventDefault(); hero.classList.add('drag'); }));
+    ['dragleave', 'drop'].forEach(ev => hero.addEventListener(ev, e => { e.preventDefault(); hero.classList.remove('drag'); if (ev === 'drop' && e.dataTransfer.files[0]) scanFoto(e.dataTransfer.files[0]); }));
+    m.addEventListener('click', e => {
+      const b = e.target.closest('[data-sc]'); if (!b) return;
+      const a = b.dataset.sc;
+      if (a === 'manual') openTrx(SC.jenis);
+      else if (a === 'manual-foto') openTrx(SC.jenis, { file: SC.foto });
+      else if (a === 'batal' || a === 'ulang') { SC.seq++; SC.foto = null; scStep('pilih'); }
+      else if (a === 'ulang-kirim') kirimScan();
+      else if (a === 'lengkap') scKeFormLengkap();
+    });
+    $('#scThumb').addEventListener('click', () => { const s = $('#scSide'), on = !s.classList.contains('open'); s.classList.toggle('open', on); $('#scThumb').setAttribute('aria-expanded', String(on)); });
+    segBind($('#scJenis'), v => {
+      SC.jenisAktif = v;
+      const k = idx.kategori.get(SC.kategoriId); if (!k || k.jenis !== v) SC.kategoriId = '';
+      const ai = idx.kategori.get(SC.aiKat); if (ai && ai.jenis !== v) SC.aiKat = '';
+      if (!SC.kategoriId) $('#scConfKat').innerHTML = confChip(0, false);
+      renderScKat(); renderScWarn();
+    });
+    $('#scKat').addEventListener('click', e => {
+      const b = e.target.closest('[data-id]'); if (!b) return;
+      SC.kategoriId = b.dataset.id;
+      $$('.pick', $('#scKat')).forEach(x => { x.classList.toggle('active', x === b); x.setAttribute('aria-checked', x === b); });
+      $('#scKatErr').hidden = true;
+      if (SC.kategoriId !== SC.aiKat) $('#scConfKat').innerHTML = '<span class="conf ok"><i class="bi bi-person-check"></i>pilihanmu</span>';
+      renderScWarn();
+    });
+    $('#scDompet').addEventListener('click', e => {
+      const b = e.target.closest('[data-id]'); if (!b) return;
+      SC.dompetId = b.dataset.id;
+      $$('button', $('#scDompet')).forEach(x => { x.classList.toggle('active', x === b); x.setAttribute('aria-checked', x === b); });
+      $('#scDompetErr').hidden = true;
+      const d = idx.dompet.get(SC.dompetId); if (d && !SC.privTouched) setScPriv(d.privasi === 'Privat' ? 'Privat' : (S.me.privasiDefault || 'Privat'));
+      renderScWarn();
+    });
+    segBind($('#scPriv'), v => { SC.privasi = v; SC.privTouched = true; });
+    const nom = $('#scNominal');
+    nominalInput(nom);
+    const cekUlang = debounce(renderScWarn, 200);
+    nom.addEventListener('input', () => { $('#scNominalBox').classList.remove('sc-ragu'); $('#scNominalErr').hidden = true; cekUlang(); });
+    $('#scTanggal').addEventListener('input', e => { e.target.classList.remove('sc-ragu'); cekUlang(); });
+    $('#scCatatan').addEventListener('input', e => { e.target.classList.remove('sc-ragu'); });
+    $('#scSetuju').addEventListener('change', e => { $('#scSetujuBox').classList.toggle('on', e.target.checked); $('#scSetujuBox').classList.remove('shake'); });
+    $('#formScan').addEventListener('submit', e => { e.preventDefault(); submitScan(); });
+    m.addEventListener('hidden.bs.modal', () => { SC.seq++; });            // tutup = batalkan pembacaan yang masih berjalan
+    const pintas = $('#trxScan');
+    if (pintas) pintas.addEventListener('click', () => openScan(TF.jenis === 'Masuk' ? 'Masuk' : 'Keluar'));
   }
 
   // ════════════════════════════════════════════════════════════════════════
@@ -2166,6 +2567,7 @@
     S.me = b.me; S.users = b.users || []; S.dompet = b.dompet || []; S.kategori = b.kategori || []; S.transaksi = b.transaksi || [];
     S.tabungan = b.tabungan || []; S.mutasiTabungan = b.mutasiTabungan || []; S.tagihan = b.tagihan || [];
     S.settings = b.settings || {}; S.admin = b.admin || null;
+    S.ai = b.ai || null;                         // v1.4: status scan struk AI (null = backend lama)
     if (typeof b.remember === 'boolean') S.remember = b.remember;
     Object.assign(PUB, { warnaUtama: S.settings.warnaUtama, warnaAksen: S.settings.warnaAksen, kustomisasi: S.settings.kustomisasi, hariPengingat: S.settings.hariPengingat });
     reindex();
@@ -2185,7 +2587,7 @@
     $('#auth').classList.add('d-none'); $('#app').classList.remove('d-none'); hideSplash();
     const el = $('#page-beranda');
     $$('.page').forEach(p => p.classList.toggle('active', p === el));
-    el.innerHTML = '<div class="skel mb-3" style="height:230px;border-radius:24px"></div><div class="qa-grid mb-4">' + '<div class="skel" style="height:96px;border-radius:18px"></div>'.repeat(5) + '</div><div class="d-flex gap-3 mb-3 overflow-hidden">' + '<div class="skel flex-shrink-0" style="width:210px;height:118px;border-radius:18px"></div>'.repeat(4) + '</div><div class="row g-3"><div class="col-lg-5"><div class="skel" style="height:340px;border-radius:20px"></div></div><div class="col-lg-7"><div class="skel" style="height:340px;border-radius:20px"></div></div></div>';
+    el.innerHTML = '<div class="skel mb-3" style="height:230px;border-radius:24px"></div><div class="qa-grid mb-4" style="--qa-n:6">' + '<div class="skel" style="height:96px;border-radius:18px"></div>'.repeat(6) + '</div><div class="d-flex gap-3 mb-3 overflow-hidden">' + '<div class="skel flex-shrink-0" style="width:210px;height:118px;border-radius:18px"></div>'.repeat(4) + '</div><div class="row g-3"><div class="col-lg-5"><div class="skel" style="height:340px;border-radius:20px"></div></div><div class="col-lg-7"><div class="skel" style="height:340px;border-radius:20px"></div></div></div>';
   }
   async function doLogin(e) {
     e.preventDefault();
@@ -2226,8 +2628,9 @@
   function resetState() {
     clearSession();
     Object.keys(charts).forEach(k => { charts[k].destroy(); delete charts[k]; });
-    Object.assign(S, { token: null, me: null, users: [], dompet: [], kategori: [], transaksi: [], tabungan: [], mutasiTabungan: [], tagihan: [], admin: null, privat: null, mounted: {} });
+    Object.assign(S, { token: null, me: null, users: [], dompet: [], kategori: [], transaksi: [], tabungan: [], mutasiTabungan: [], tagihan: [], admin: null, ai: null, privat: null, mounted: {} });
     strukCache.clear(); localStruk.clear();
+    SC.seq++; SC.foto = null; SC.hasil = null;   // batalkan scan yang masih berjalan
     $$('.page').forEach(p => { p.innerHTML = ''; });
     $$('.modal.show').forEach(m => { const i = bootstrap.Modal.getInstance(m); if (i) i.hide(); });
   }
@@ -2254,6 +2657,12 @@
   // ════════════════════════════════════════════════════════════════════════
   const ACTIONS = {
     'trx': b => openTrx(b.dataset.jenis || 'Keluar'),
+    'scan': b => openScan(b.dataset.jenis || 'Keluar'),                                   // v1.4
+    'ai-setup': async () => {                                                              // v1.4: Admin Panel → AI Scan
+      S.f.adminTab = 'ai';
+      const m = document.querySelector('.modal.show'); if (m) await hideModalAsync(m);
+      S.dirty.add('admin'); go('admin');
+    },
     'trx-edit': b => openEditTrx(b.dataset.id),
     'trx-del': b => deleteTrx(b.dataset.id),
     'struk': b => viewStruk(b.dataset.id),
@@ -2332,6 +2741,7 @@
     $('#formTrx').addEventListener('submit', e => { e.preventDefault(); submitTrx(false); });
     $('#trxSaveMore').addEventListener('click', () => submitTrx(true));
     $('#mTrx').addEventListener('shown.bs.modal', () => nom.focus());
+    bindScan();   // v1.4: scan struk AI
     // Form lain
     $('#formDompet').addEventListener('submit', e => { e.preventDefault(); submitDompet(); });
     $('#dpJenis').addEventListener('change', e => { $('#dpCustomWrap').hidden = e.target.value !== '__custom'; if (e.target.value === '__custom') $('#dpJenisCustom').focus(); });
